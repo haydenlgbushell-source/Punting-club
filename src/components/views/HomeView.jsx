@@ -151,35 +151,27 @@ const HomeView = ({
       <section className="relative pt-10 sm:pt-16 pb-12 px-4 sm:px-6 overflow-hidden">
 
         <div className="max-w-5xl mx-auto text-center relative z-10">
-          {/* Live badge */}
-          <div className="inline-flex items-center gap-2 bg-white border border-gray-200 rounded-full px-3.5 py-1.5 mb-6">
-            <span className="w-2 h-2 rounded-full bg-green-600 animate-pulse flex-shrink-0" />
-            <span className="text-slate-700 text-xs font-bold tracking-wider uppercase">Competitions running now</span>
-          </div>
+          <p className="text-brand-700 text-xs sm:text-sm font-bold tracking-wider uppercase mb-4">Your pub's weekly punting comp</p>
 
           <h1 className="text-5xl sm:text-6xl lg:text-7xl font-bold mb-5 text-brand-950 leading-[1.02]">
-            The Ultimate<br /><span className="text-brand-600">Sports Betting League</span>
+            Bet as a team.<br />Take turns.<br /><span className="text-brand-600">Win the jackpot.</span>
           </h1>
-          <p className="text-base sm:text-lg text-slate-500 mb-8 max-w-xl mx-auto leading-relaxed">
-            Form a team, place weekly multi-bets, and compete for the jackpot. Flexible buy-ins, custom bet limits, and seasons from 8 to 32 weeks — set by your competition host.
+          <p className="text-base sm:text-lg text-slate-600 mb-8 max-w-xl mx-auto leading-relaxed">
+            Each week one mate places your team's multi. Winnings go on the ladder, and the top teams split the jackpot at season's end.
           </p>
 
-          {/* Primary CTAs */}
-          <div className="flex flex-col sm:flex-row gap-3 justify-center mb-4">
-            {(
-              <>
-                <button onClick={() => { setSignupMode('create'); setShowSignupModal(true); }} className={`${btn.primary} !px-8 !py-3.5 !text-base`}>
-                  Create a team <ArrowRight className="w-4 h-4" />
-                </button>
-                <button onClick={() => { setSignupMode('join'); setShowSignupModal(true); }} className={`${btn.ghost} !px-8 !py-3.5 !text-base`}>
-                  Join with a team code
-                </button>
-              </>
-            )}
+          {/* Primary CTAs: most visitors arrive with a code from a mate */}
+          <div className="flex flex-col sm:flex-row gap-3 justify-center mb-4 max-w-md sm:max-w-none mx-auto">
+            <button onClick={() => { setSignupMode('join'); setShowSignupModal(true); }} className={`${btn.primary} !px-8 !py-3.5 !text-base`}>
+              Join with a team code <ArrowRight className="w-4 h-4" />
+            </button>
+            <button onClick={() => { setSignupMode('create'); setShowSignupModal(true); }} className={`${btn.ghost} !px-8 !py-3.5 !text-base`}>
+              Start a new team
+            </button>
           </div>
 
           {/* Secondary CTAs */}
-          <div className="flex flex-row flex-wrap justify-center gap-2.5 mb-12">
+          <div className="flex flex-row flex-wrap justify-center gap-2.5 mb-10">
             <button
               onClick={openRequestComp}
               className="text-slate-600 hover:text-brand-800 px-3 py-2 text-sm font-semibold flex items-center justify-center gap-2 underline-offset-4 hover:underline"
@@ -192,28 +184,33 @@ const HomeView = ({
               rel="noopener noreferrer"
               className="text-slate-600 hover:text-brand-800 px-3 py-2 text-sm font-semibold flex items-center justify-center gap-2 underline-offset-4 hover:underline"
             >
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="14" height="14" style={{ flexShrink: 0 }}>
-                <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z" />
-              </svg>
+              <MessageCircle className="w-3.5 h-3.5 flex-shrink-0" />
               Message us on WhatsApp
             </a>
           </div>
 
-          {/* Stats row */}
-          <div className="grid grid-cols-3 gap-3 max-w-md mx-auto">
+          {featuredComp && (
+            <div className="max-w-xl mx-auto mb-10 text-left">
+              <JackpotCard comp={featuredComp} />
+            </div>
+          )}
+
+          {/* How it works, in three steps */}
+          <ol className="grid sm:grid-cols-3 gap-3 max-w-3xl mx-auto text-left">
             {[
-              { v: 'Flexible', l: 'Buy-In',        sub: 'set per competition', icon: <Settings2 className="w-4 h-4" /> },
-              { v: 'Any Sport', l: 'Weekly Bets',   sub: 'custom limit',        icon: <TrendingUp className="w-4 h-4" /> },
-              { v: '8–32 Wks', l: 'Season Length', sub: '8, 16 or 32 weeks',   icon: <CalendarRange className="w-4 h-4" /> },
-            ].map(({ v, l, sub, icon }) => (
-              <div key={l} className="bg-white border border-gray-200 rounded-2xl p-4">
-                <div className="text-brand-600 mb-1.5 flex justify-center">{icon}</div>
-                <div className="font-display text-xl font-bold text-slate-900 leading-tight">{v}</div>
-                <div className="text-slate-500 text-xs mt-0.5 font-semibold">{l}</div>
-                <div className="text-slate-400 text-[10px] mt-0.5 leading-tight">{sub}</div>
-              </div>
+              ['Join or start a team', 'Sign up with your mates at the pub. The captain approves each member.'],
+              ['Take turns betting', 'Each week one member uploads the team’s multi. The app reads the slip and tracks every leg.'],
+              ['Climb the ladder', 'Winnings add up all season. The top teams split the jackpot.'],
+            ].map(([t, d], i) => (
+              <li key={t} className="bg-white border border-gray-200 rounded-2xl p-4 flex gap-3 sm:block">
+                <span className="w-8 h-8 rounded-full bg-gold-500 text-brand-950 font-extrabold text-sm flex items-center justify-center flex-shrink-0 sm:mb-3">{i + 1}</span>
+                <span className="block">
+                  <span className="block font-bold text-sm text-slate-900">{t}</span>
+                  <span className="block text-slate-600 text-xs leading-relaxed mt-1">{d}</span>
+                </span>
+              </li>
             ))}
-          </div>
+          </ol>
         </div>
       </section>
 
@@ -226,39 +223,6 @@ const HomeView = ({
         </section>
       )}
 
-      {/* Feature cards */}
-      <section className="pb-20 px-4 sm:px-6">
-        <div className="max-w-5xl mx-auto">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            {[
-              { icon: <Trophy className="w-6 h-6" />, title: 'Live Leaderboard', desc: 'Real-time rankings update as results come in', nav: 'leaderboard' },
-              { icon: <Zap className="w-6 h-6" />, title: 'AI Bet Analysis', desc: 'Upload a screenshot — AI reads and tracks every leg', nav: null },
-              { icon: <Users className="w-6 h-6" />, title: 'Team Management', desc: 'Captain roles, betting order, member approvals', nav: 'team' },
-              { icon: <TrendingUp className="w-6 h-6" />, title: 'Season Tracking', desc: 'Weekly summaries across quarter, half and full seasons', nav: 'weekly' },
-            ].map((f, i) => (
-              <div
-                key={i}
-                onClick={f.nav ? () => navigateTo(f.nav) : undefined}
-                role={f.nav ? 'button' : undefined}
-                tabIndex={f.nav ? 0 : undefined}
-                onKeyDown={f.nav ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigateTo(f.nav); } } : undefined}
-                className={`bg-white border border-gray-200 rounded-2xl p-4 sm:p-5 hover:border-brand-300 transition-colors group focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${f.nav ? 'cursor-pointer' : ''}`}
-              >
-                <div className="w-10 h-10 bg-brand-50 rounded-xl flex items-center justify-center text-brand-700 mb-4">
-                  {f.icon}
-                </div>
-                <h3 className="font-bold text-sm text-slate-900 mb-1.5">{f.title}</h3>
-                <p className="text-slate-500 text-xs leading-relaxed">{f.desc}</p>
-                {f.nav && (
-                  <div className="mt-3 flex items-center gap-1 text-xs font-semibold text-brand-600 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-                    View <ArrowRight className="w-3 h-3" />
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
     </>
   );
 };

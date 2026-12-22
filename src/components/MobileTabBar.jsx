@@ -1,5 +1,5 @@
 import React from 'react';
-import { Home, Trophy, BarChart3, Users, Plus } from 'lucide-react';
+import { Home, Trophy, BarChart3, Users, Plus, BookOpen, UserPlus } from 'lucide-react';
 
 // Bottom navigation for phones. The middle button submits this week's bet.
 const TABS = [
@@ -10,7 +10,34 @@ const TABS = [
   ['team', 'Team', Users],
 ];
 
-const MobileTabBar = ({ activeNav, onNavigate, onBet, teamBadge = 0 }) => (
+// Visitors who aren't logged in get Home, Ladder, Rules and Join instead.
+const GUEST_TABS = [
+  ['home', 'Home', Home],
+  ['leaderboard', 'Ladder', Trophy],
+  ['competition', 'Rules', BookOpen],
+];
+
+const MobileTabBar = ({ activeNav, onNavigate, onBet, teamBadge = 0, isLoggedIn = true, onJoin }) => (!isLoggedIn ? (
+  <nav
+    aria-label="Main"
+    className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-gray-200 grid grid-cols-4 px-1 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
+  >
+    {GUEST_TABS.map(([key, label, Icon]) => {
+      const active = activeNav === key;
+      return (
+        <button key={key} type="button" onClick={() => onNavigate(key)} aria-current={active ? 'page' : undefined}
+          className={`flex flex-col items-center gap-0.5 py-1 text-[11px] font-semibold ${active ? 'text-brand-800' : 'text-slate-500'}`}>
+          <Icon className="w-5 h-5" strokeWidth={active ? 2.5 : 2} />
+          {label}
+        </button>
+      );
+    })}
+    <button type="button" onClick={onJoin} className="flex flex-col items-center gap-0.5 py-1 text-[11px] font-bold text-amber-700">
+      <UserPlus className="w-5 h-5" strokeWidth={2.5} />
+      Join
+    </button>
+  </nav>
+) : (
   <nav
     aria-label="Main"
     className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-gray-200 grid grid-cols-5 px-1 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
@@ -45,6 +72,6 @@ const MobileTabBar = ({ activeNav, onNavigate, onBet, teamBadge = 0 }) => (
       );
     })}
   </nav>
-);
+));
 
 export default MobileTabBar;

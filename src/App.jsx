@@ -34,7 +34,8 @@ import { pushState, enablePush, disablePush, registerServiceWorker, resyncPush }
 import { betStatus } from './lib/betMath.js';
 import { oauthEnabled, oauthProviders, startOAuth, isOAuthReturn, finishOAuthFromUrl } from './lib/supabaseClient.js';
 import { nextCutoff, ageOn, formatAuDateTime, formatCutoff } from './lib/auTime.js';
-import { Trophy, Zap, Users, TrendingUp, ArrowRight, Menu, X, Sparkles, RotateCcw, CheckCircle, AlertCircle, Clock, ChevronDown, ChevronUp, Shield, Eye, Edit3, Lock, UserCheck, Activity, Database, Bell, Search, Filter, MoreVertical, Download, RefreshCw, Hash, DollarSign, FileText, Share2, Crown, LogOut, Home, BookOpen, BarChart3, ChevronRight, Building2, Smartphone, XCircle, MinusCircle, Loader2, User, MapPin, Star, CalendarRange, LayoutDashboard, Settings2, HelpCircle, Camera, Image as ImageIcon, ChevronLeft } from 'lucide-react';
+import { whatsappUrl, smsUrl, shareOrCopy } from './lib/share.js';
+import { Trophy, Zap, Users, TrendingUp, ArrowRight, Menu, X, Sparkles, RotateCcw, CheckCircle, AlertCircle, Clock, ChevronDown, ChevronUp, Shield, Eye, Edit3, Lock, UserCheck, Activity, Database, Bell, Search, Filter, MoreVertical, Download, RefreshCw, Hash, DollarSign, FileText, Share2, Crown, LogOut, Home, BookOpen, BarChart3, ChevronRight, Building2, Smartphone, XCircle, MinusCircle, Loader2, User, MapPin, Star, CalendarRange, LayoutDashboard, Settings2, HelpCircle, Camera, Image as ImageIcon, ChevronLeft, MessageCircle, MessageSquare } from 'lucide-react';
 
 // ─── MAIN COMPONENT ───────────────────────────────────────────────────────────
 export default function PuntingClub() {
@@ -1607,7 +1608,10 @@ export default function PuntingClub() {
   })();
   const currentWeekBettorIdx = currentWeekNum;
   const currentBettor = bettingOrder[currentWeekBettorIdx % Math.max(1, bettingOrder.length)]?.name || null;
-  const shareableLink = `${typeof window !== 'undefined' ? window.location.origin : 'https://puntingclub.com'}?join=${currentUser?.teamCode || 'XXXXXX'}`;
+  // Invites are for the team on screen, which may not be the user's first team.
+  const inviteCode = (isLoggedIn && viewedMyTeam?.team_code) || currentUser?.teamCode || '';
+  const shareableLink = `${typeof window !== 'undefined' ? window.location.origin : 'https://puntingclub.com'}/?join=${inviteCode}`;
+  const inviteText = `Join my team ${myTeamName || ''} on Punting Club. Tap the link to ask to join, or use team code ${inviteCode}.`.replace(/\s+/g, ' ');
 
   // Load the people for the active team: on login and every time the team changes.
   // Ignores a slow reply for a team the user has already switched away from.
@@ -3684,27 +3688,35 @@ export default function PuntingClub() {
 
       {/* INVITE */}
       {showInviteModal && !teamFinalised && (
-        <Modal title="Invite Team Member" onClose={() => setShowInviteModal(false)}>
+        <Modal title={`Invite to ${myTeamName || 'your team'}`} onClose={() => setShowInviteModal(false)}>
           <div className="p-5 space-y-4">
-            <div className="bg-green-500/10 border-2 border-green-500/40 rounded-xl p-5 text-center">
-              <p className="text-slate-600 text-xs mb-2">Team Code</p>
-              <p className="text-4xl font-black text-green-700 tracking-[0.3em]">{currentUser?.teamCode || 'XXXXXX'}</p>
-              <button onClick={() => { navigator.clipboard?.writeText(currentUser?.teamCode || ''); showToast('Team code copied!', 'success'); }} className="mt-3 bg-green-500/20 hover:bg-green-500/30 text-green-700 px-3 py-1.5 rounded-lg text-xs font-semibold">Copy Code</button>
+            <p className="text-slate-600 text-sm leading-relaxed">Anyone with the link can ask to join. You approve each person before they're in.</p>
+            <button
+              type="button"
+              onClick={async () => {
+                const how = await shareOrCopy({ title: 'Join my Punting Club team', text: inviteText, url: shareableLink }).catch(() => null);
+                if (how === 'copied') showToast('Invite copied. Paste it into a message.', 'success');
+              }}
+              className="w-full h-14 rounded-2xl bg-gold-500 hover:bg-gold-400 text-brand-950 font-extrabold text-base flex items-center justify-center gap-2"
+            >
+              <Share2 className="w-5 h-5" /> Share invite link
+            </button>
+            <div className="grid grid-cols-2 gap-2.5">
+              <a href={whatsappUrl(`${inviteText} ${shareableLink}`)} target="_blank" rel="noopener noreferrer" className="h-14 rounded-2xl border border-gray-200 bg-white hover:bg-gray-50 text-slate-900 text-sm font-semibold flex items-center justify-center gap-2">
+                <MessageCircle className="w-5 h-5 text-green-700" /> WhatsApp
+              </a>
+              <a href={smsUrl(`${inviteText} ${shareableLink}`)} className="h-14 rounded-2xl border border-gray-200 bg-white hover:bg-gray-50 text-slate-900 text-sm font-semibold flex items-center justify-center gap-2">
+                <MessageSquare className="w-5 h-5 text-blue-700" /> Messages
+              </a>
             </div>
-            <div className="bg-white border border-gray-300 rounded-xl p-4">
-              <p className="text-slate-600 text-xs font-semibold mb-2">Shareable Link</p>
-              <p className="text-brand-700 text-xs break-all mb-2">{shareableLink}</p>
-              <button onClick={() => { navigator.clipboard?.writeText(shareableLink); showToast('Invite link copied!', 'success'); }} className="bg-brand-500/20 hover:bg-brand-500/30 text-brand-700 px-3 py-1.5 rounded-lg text-xs font-semibold w-full">Copy Invite Link</button>
+            <div className="flex items-center gap-2 bg-gray-100 rounded-xl pl-3.5 pr-1.5 py-1.5">
+              <span className="flex-1 min-w-0 truncate text-sm text-slate-700">{shareableLink.replace(/^https?:\/\//, '')}</span>
+              <button type="button" onClick={() => { navigator.clipboard?.writeText(shareableLink); showToast('Invite link copied', 'success'); }} className="h-10 px-4 rounded-lg bg-brand-800 hover:bg-brand-700 text-white text-sm font-bold">Copy</button>
             </div>
-            <div className="bg-white border border-gray-300 rounded-xl p-4">
-              <p className="text-brand-700 text-xs font-semibold mb-2">How to invite:</p>
-              <ol className="space-y-1 text-slate-600 text-xs">
-                {['Share the team code or invite link','They click Sign Up → Join Team','Enter the team code','Submit request — you\'ll get notified to approve','Once approved they\'re on the team!'].map((s, i) => (
-                  <li key={i} className="flex gap-2"><span className="text-brand-700 font-bold">{i+1}.</span>{s}</li>
-                ))}
-              </ol>
+            <div className="flex items-center justify-between text-sm text-slate-600">
+              <span>Or tell them the team code</span>
+              <span className="font-display text-2xl font-bold tracking-[0.15em] text-slate-900">{inviteCode}</span>
             </div>
-            <button onClick={() => { navigator.clipboard?.writeText(`Join my Punting Club team "${currentUser?.teamName || 'The Legends'}"!\n\nTeam Code: ${currentUser?.teamCode || 'XXXXXX'}\nOr use this link: ${shareableLink}`); showToast('Invitation message copied!', 'success'); }} className="w-full bg-brand-700 hover:bg-brand-600 text-white font-bold py-2.5 rounded-xl text-sm">Copy Full Invitation Message</button>
           </div>
         </Modal>
       )}
@@ -4416,6 +4428,8 @@ export default function PuntingClub() {
         onNavigate={navigateTo}
         onBet={() => isLoggedIn ? setShowBetAnalyzer(true) : (setSignupMode('create'), setShowSignupModal(true))}
         teamBadge={viewedRole === 'captain' ? pendingMembers.length : 0}
+        isLoggedIn={isLoggedIn}
+        onJoin={() => { setSignupMode('join'); setShowSignupModal(true); }}
       />
 
       <SupportChat />
