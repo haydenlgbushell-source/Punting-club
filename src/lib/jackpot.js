@@ -19,3 +19,22 @@ export function jackpotFor(comp) {
 }
 
 export const formatDollars = (n) => `$${Math.round(n).toLocaleString('en-AU')}`;
+
+// How the jackpot is split, by competitions.payout_structure. Keep the keys in
+// step with PAYOUT_STRUCTURES in netlify/functions/data.js and the migration.
+export const PAYOUT_SPLITS = {
+  winner_takes_all: [100],
+  top2: [70, 30],
+  top3: [60, 25, 15],
+};
+
+// Whole-dollar prize for each paid place, or null when the host hasn't set a
+// split. Any rounding remainder goes to 1st so the places add up to the total.
+export function payoutsFor(comp) {
+  const jp = jackpotFor(comp);
+  const split = PAYOUT_SPLITS[comp?.payout_structure];
+  if (!jp || !split) return null;
+  const amounts = split.map(pct => Math.floor((jp.total * pct) / 100));
+  amounts[0] += jp.total - amounts.reduce((a, b) => a + b, 0);
+  return amounts;
+}
