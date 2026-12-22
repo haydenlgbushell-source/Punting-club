@@ -5,6 +5,7 @@ import { Trophy, Users, ChevronLeft, Clock, Crown, ChevronDown } from 'lucide-re
 import Badge from '../Badge.jsx';
 import LegDot from '../LegDot.jsx';
 import BetSlipCard from '../BetSlipCard.jsx';
+import JackpotCard from '../JackpotCard.jsx';
 import SwitcherDropdown from '../SwitcherDropdown.jsx';
 import { useApp } from '../../context/AppContext.jsx';
 import { Page, PageHeader, BackButton, Card, Countdown, RankBadge, btn } from '../ui.jsx';
@@ -110,6 +111,8 @@ const LeaderboardView = () => {
             className="mb-3"
           />
         )}
+
+        <JackpotCard comp={comp} className="mb-4" />
 
         {/* View toggle */}
         <div className="inline-flex p-1 mb-4 bg-white border border-gray-200 rounded-full">
