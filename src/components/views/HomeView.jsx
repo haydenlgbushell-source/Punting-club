@@ -2,6 +2,7 @@ import React from 'react';
 import { Trophy, Zap, Users, TrendingUp, ArrowRight, Settings2, CalendarRange, Building2, BookOpen, HelpCircle, MessageCircle, PlusCircle } from 'lucide-react';
 import { Page, PageHeader, Card, CardTitle, RankBadge, btn, useCountdown } from '../ui.jsx';
 import WeeklyRecapCard from '../WeeklyRecapCard.jsx';
+import JackpotCard from '../JackpotCard.jsx';
 import { useApp } from '../../context/AppContext.jsx';
 
 const HomeView = ({
@@ -92,6 +93,8 @@ const HomeView = ({
             ))}
           </div>
         </div>
+
+        <JackpotCard comp={comp} className="mb-4" />
 
         <div className="grid md:grid-cols-2 gap-4 mb-4">
           {/* Ladder snapshot */}
