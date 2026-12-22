@@ -2,6 +2,7 @@ import React from 'react';
 import { Trophy, Zap, Users, TrendingUp, ArrowRight, Settings2, CalendarRange, Building2, BookOpen, HelpCircle, MessageCircle, PlusCircle } from 'lucide-react';
 import { Page, PageHeader, Card, CardTitle, RankBadge, btn, useCountdown } from '../ui.jsx';
 import WeeklyRecapCard from '../WeeklyRecapCard.jsx';
+import { money, budgetHeadline } from '../BetBudget.jsx';
 import JackpotCard from '../JackpotCard.jsx';
 import { useApp } from '../../context/AppContext.jsx';
 
@@ -16,7 +17,7 @@ const HomeView = ({
   const {
     isLoggedIn, currentUser, viewedRole, navigateTo, setShowSignupModal, setSignupMode, activeCompetitions,
     effectiveViewedCode, myTeamName, myTeamData, enrichedLeaderboardTeams, teamMembers,
-    currentWeekNum, currentBettor, nextWedCutoff, setShowBetAnalyzer, calcCurrentWeek,
+    currentWeekNum, currentBettor, nextWedCutoff, setShowBetAnalyzer, calcCurrentWeek, myBetBudget,
   } = useApp();
   const closesIn = useCountdown(nextWedCutoff);
 
@@ -79,8 +80,21 @@ const HomeView = ({
               <p className="font-display text-2xl sm:text-3xl font-bold leading-tight">{currentBettor ? `It's ${currentBettor}'s turn to bet` : 'No bet in yet'}</p>
             )}
             <p className="text-brand-100 text-sm mt-1">{closesIn ? `Bets close in ${closesIn}` : 'Bets are closed for this week'}</p>
+            {myBetBudget && (
+              <div className="mt-3 max-w-xs">
+                <div className="flex items-baseline justify-between gap-3 text-sm">
+                  <span className={`font-bold ${myBetBudget.leftCents <= 0 ? 'text-red-300' : 'text-gold-400'}`}>{budgetHeadline(myBetBudget)}</span>
+                  <span className="text-brand-200 text-xs tabular-nums">of {money(myBetBudget.limitCents)}{myBetBudget.boosted ? ' final week' : ''}</span>
+                </div>
+                <div className="mt-1.5 h-1.5 rounded-full bg-white/10 overflow-hidden" aria-hidden="true">
+                  <div className={`h-full rounded-full ${myBetBudget.leftCents <= 0 ? 'bg-red-400' : 'bg-gold-500'}`} style={{ width: `${Math.min(100, Math.round(myBetBudget.usedCents / myBetBudget.limitCents * 100))}%` }} />
+                </div>
+              </div>
+            )}
             <div className="flex gap-2 flex-wrap mt-4">
-              <button onClick={() => setShowBetAnalyzer(true)} className={btn.primary}>{thisWeekBets.length > 0 ? 'Add another bet' : 'Submit bet'}</button>
+              {!(myBetBudget && myBetBudget.leftCents <= 0) && (
+                <button onClick={() => setShowBetAnalyzer(true)} className={btn.primary}>{thisWeekBets.length > 0 ? 'Add another bet' : 'Submit bet'}</button>
+              )}
               <button onClick={() => navigateTo('team')} className="inline-flex items-center justify-center gap-1.5 border border-white/25 hover:border-white/50 text-white font-semibold rounded-full px-5 py-2.5 text-sm transition-colors">My team <ArrowRight className="w-4 h-4" /></button>
             </div>
           </div>

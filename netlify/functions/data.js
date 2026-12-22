@@ -9,6 +9,7 @@ const { overallFromLegs } = require('./lib/settle');
 const { notifyBetPlaced, notifyBetsWon } = require('./lib/push');
 const { betStatus, betReturn, STATUS_SHORT } = require('../../src/lib/betMath.js');
 const { weekAt } = require('../../src/lib/auTime.js');
+const { weeklyBudget } = require('../../src/lib/weeklyLimit.js');
 
 const supabase = createClient(
   process.env.SUPABASE_URL,
@@ -680,23 +681,16 @@ exports.handler = async (event) => {
         // be bypassed). Limits come from the competition; default $50.
         const { data: teamRow } = await supabase.from('teams').select('competition_id, competitions(*)').eq('id', teamId).maybeSingle();
         const comp = teamRow?.competitions || null;
-        const thisWeek = comp?.start_date ? weekAt(Date.now(), comp.start_date) : null;
-        const isFinalWeek = !!(comp?.weeks && thisWeek && thisWeek >= comp.weeks);
-        const limitCents = (isFinalWeek && comp?.final_week_limit_cents) || comp?.weekly_limit_cents || 5000;
-
         const since = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString();
         const { data: recent } = await supabase.from('bets')
           .select('id, stake, submitted_at, overall_status, bet_legs(selection)')
           .eq('team_id', teamId).gte('submitted_at', since);
         const live = (recent || []).filter(b => b.overall_status !== 'rejected');
-        if (thisWeek && comp?.start_date) {
-          const usedCents = live
-            .filter(b => weekAt(new Date(b.submitted_at).getTime(), comp.start_date) === thisWeek)
-            .reduce((sum, b) => sum + (b.stake || 0), 0);
-          if (usedCents + stakeCents > limitCents) {
-            const left = Math.max(0, limitCents - usedCents) / 100;
-            return error(`Weekly limit is $${(limitCents / 100).toFixed(2)}${isFinalWeek && comp?.final_week_limit_cents ? ' (final week)' : ''}. Your team has $${left.toFixed(2)} left this week.`, 409);
-          }
+        // Same rule the bet sheet uses to show "money left this week" (src/lib/weeklyLimit.js).
+        const budget = weeklyBudget(comp, live.map(b => ({ stakeCents: b.stake, submittedAt: b.submitted_at })));
+        if (budget.week && comp?.start_date && budget.usedCents + stakeCents > budget.limitCents) {
+          const left = budget.leftCents / 100;
+          return error(`Weekly limit is $${(budget.limitCents / 100).toFixed(2)}${budget.boosted ? ' (final week)' : ''}. Your team has $${left.toFixed(2)} left this week.`, 409);
         }
 
         // Duplicate guard: the same stake and the same selections in the last 8 days
@@ -948,6 +942,8 @@ exports.handler = async (event) => {
                 submitted_by_name: b.submitted_by ? (memberNameMap[b.submitted_by] || null) : null,
                 // Re-derive status from legs so it's always accurate (shared rules)
                 overall_status: betStatus(b.bet_legs, b.overall_status || 'pending'),
+                // Rejected bets don't count towards the weekly limit (see submit_bet)
+                rejected: b.overall_status === 'rejected',
                 // Actual gross return in cents: reduced for void legs, stake back if all void
                 actual_return: betReturn(b).returnCents,
                 return_reduced: betReturn(b).reducedForVoids,
