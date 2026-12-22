@@ -47,12 +47,25 @@ const getMembership = async (userId, teamId) => {
 const stripPhones = (members) => (members || []).map(m => (
   m && m.users ? { ...m, users: { ...m.users, phone: undefined } } : m
 ));
-const canSeeTeamContacts = async (event, payload, teamId) => {
-  try { verifyAdminToken(payload.adminToken); return true; } catch (_) { /* not admin */ }
+// How the caller relates to a team: 'admin', 'member' (approved member or
+// captain), 'pending' (asked to join, not yet approved), 'guest' (logged in,
+// not on the team) or null (not logged in). Team details such as members,
+// deposit status and bets are only for the team itself and admins; the
+// public ladder (get_leaderboard) is the only logged-out view of a team.
+const teamAccess = async (event, payload, teamId) => {
+  try { verifyAdminToken(payload.adminToken); return 'admin'; } catch (_) { /* not admin */ }
   const actor = await getAuthUser(event);
-  if (!actor) return false;
+  if (!actor) return null;
   const mem = await getMembership(actor.id, teamId);
-  return !!mem && mem.role !== 'pending';
+  if (!mem) return 'guest';
+  return mem.role === 'pending' ? 'pending' : 'member';
+};
+// Returns an error response if the caller may not read this team's details, else null.
+const denyTeamRead = (access, error, { allowPending = false } = {}) => {
+  if (access === null) return error('Please log in to see this team.', 401);
+  if (access === 'admin' || access === 'member') return null;
+  if (access === 'pending' && allowPending) return null;
+  return error('Only members of this team can see its details.', 403);
 };
 
 exports.handler = async (event) => {
@@ -326,12 +339,15 @@ exports.handler = async (event) => {
 
       case 'get_team': {
         const { teamId } = payload;
+        if (isUUID(teamId)) return error('Invalid team.');
+        const access = await teamAccess(event, payload, teamId);
+        const denied = denyTeamRead(access, error);
+        if (denied) return denied;
         const { data, error: e } = await supabase
           .from('teams')
           .select(`*, competitions(*), team_members(*, users(id, first_name, last_name, phone, kyc_status))`)
           .eq('id', teamId).single();
         if (e) return error(e.message);
-        if (!(await canSeeTeamContacts(event, payload, teamId))) data.team_members = stripPhones(data.team_members);
         return json(data);
       }
 
@@ -406,6 +422,11 @@ exports.handler = async (event) => {
 
       case 'get_team_members': {
         const { teamId } = payload;
+        if (isUUID(teamId)) return error('Invalid team.');
+        // Someone waiting for approval still sees who's on the team, minus phone numbers.
+        const access = await teamAccess(event, payload, teamId);
+        const denied = denyTeamRead(access, error, { allowPending: true });
+        if (denied) return denied;
         let { data, error: e } = await supabase
           .from('team_members')
           .select(`*, users(id, first_name, last_name, phone, kyc_status)`)
@@ -421,7 +442,7 @@ exports.handler = async (event) => {
           e    = res2.error;
         }
         if (e) return error(e.message);
-        if (!(await canSeeTeamContacts(event, payload, teamId))) data = stripPhones(data);
+        if (access === 'pending') data = stripPhones(data);
         return json(data);
       }
 
@@ -775,6 +796,9 @@ exports.handler = async (event) => {
 
       case 'get_team_bets': {
         const { teamId, weekNumber } = payload;
+        if (isUUID(teamId)) return error('Invalid team.');
+        const denied = denyTeamRead(await teamAccess(event, payload, teamId), error);
+        if (denied) return denied;
         let query = supabase.from('bets').select(`*, bet_legs(*)`).eq('team_id', teamId).order('submitted_at', { ascending: false });
         if (weekNumber) query = query.eq('week_number', weekNumber);
         const { data, error: e } = await query;
