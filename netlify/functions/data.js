@@ -10,6 +10,7 @@ const { notifyBetPlaced, notifyBetsWon } = require('./lib/push');
 const { betStatus, betReturn, STATUS_SHORT } = require('../../src/lib/betMath.js');
 const { weekAt } = require('../../src/lib/auTime.js');
 const { weeklyBudget } = require('../../src/lib/weeklyLimit.js');
+const PAYOUT_STRUCTURES = ['winner_takes_all', 'top2', 'top3']; // see src/lib/jackpot.js
 
 const supabase = createClient(
   process.env.SUPABASE_URL,
@@ -132,7 +133,8 @@ exports.handler = async (event) => {
       }
 
       case 'create_competition': {
-        const { name, pub, weeks, buyIn, maxTeams, startDate, endDate, isPrivate, adminRole, weeklyLimit, finalWeekLimit } = payload;
+        const { name, pub, weeks, buyIn, maxTeams, startDate, endDate, isPrivate, adminRole, weeklyLimit, finalWeekLimit, payoutStructure } = payload;
+        if (payoutStructure && isEnum(payoutStructure, PAYOUT_STRUCTURES)) return error(`Invalid payout structure. ${isEnum(payoutStructure, PAYOUT_STRUCTURES)}`);
         if (!name || String(name).trim().length < 1 || String(name).length > 120)
           return error('Competition name must be 1–120 characters.');
         if (pub && String(pub).length > 120)
@@ -150,11 +152,12 @@ exports.handler = async (event) => {
           is_private: isPrivate ? true : false,
           ...(dollarsToCents(weeklyLimit) ? { weekly_limit_cents: dollarsToCents(weeklyLimit) } : {}),
           ...(dollarsToCents(finalWeekLimit) ? { final_week_limit_cents: dollarsToCents(finalWeekLimit) } : {}),
+          ...(payoutStructure ? { payout_structure: payoutStructure } : {}),
         };
         let { data, error: e } = await supabase.from('competitions').insert(insertRow).select().single();
-        if (e && e.message && /is_private|limit_cents/.test(e.message)) {
+        if (e && e.message && /is_private|limit_cents|payout_structure/.test(e.message)) {
           // Column not yet migrated — insert without the newer columns
-          const { is_private: _drop, weekly_limit_cents: _w, final_week_limit_cents: _f, ...rowWithout } = insertRow;
+          const { is_private: _drop, weekly_limit_cents: _w, final_week_limit_cents: _f, payout_structure: _p, ...rowWithout } = insertRow;
           const res2 = await supabase.from('competitions').insert(rowWithout).select().single();
           if (res2.error) return error(res2.error.message);
           data = res2.data;
@@ -297,7 +300,8 @@ exports.handler = async (event) => {
       }
 
       case 'update_competition': {
-        const { id, name, pub, buyIn, maxTeams, startDate, endDate, isPrivate, adminRole, weeklyLimit, finalWeekLimit } = payload;
+        const { id, name, pub, buyIn, maxTeams, startDate, endDate, isPrivate, adminRole, weeklyLimit, finalWeekLimit, payoutStructure } = payload;
+        if (payoutStructure && isEnum(payoutStructure, PAYOUT_STRUCTURES)) return error(`Invalid payout structure. ${isEnum(payoutStructure, PAYOUT_STRUCTURES)}`);
         const weeksCalc = startDate && endDate
           ? Math.round((new Date(endDate) - new Date(startDate)) / (7 * 86400000))
           : null;
@@ -312,6 +316,7 @@ exports.handler = async (event) => {
         if (isPrivate !== undefined) updates.is_private = isPrivate;
         if (dollarsToCents(weeklyLimit)) updates.weekly_limit_cents = dollarsToCents(weeklyLimit);
         if (finalWeekLimit !== undefined) updates.final_week_limit_cents = dollarsToCents(finalWeekLimit) || null;
+        if (payoutStructure !== undefined) updates.payout_structure = payoutStructure || null;
         const { data, error: e } = await supabase.from('competitions').update(updates).eq('id', id).select().single();
         if (e) return error(e.message);
         await addAudit(adminRole, 'Competition Updated', data.name, Object.keys(updates).join(', '));

@@ -3,13 +3,15 @@
 import React from 'react';
 import { Trophy } from 'lucide-react';
 import { Card } from './ui.jsx';
-import { jackpotFor, formatDollars } from '../lib/jackpot.js';
+import { jackpotFor, payoutsFor, formatDollars } from '../lib/jackpot.js';
 
 const PLACE = ['1st', '2nd', '3rd'];
 
-// payouts: optional list of dollar amounts for 1st, 2nd, 3rd…
-const JackpotCard = ({ comp, payouts, className = '' }) => {
+// Places come from the competition's stored payout split; until the host sets
+// one, the card says the host will confirm it.
+const JackpotCard = ({ comp, className = '' }) => {
   const jp = jackpotFor(comp);
+  const payouts = payoutsFor(comp);
   if (!jp) return null;
   const teamsLabel = `${jp.teams} team${jp.teams === 1 ? '' : 's'} × ${formatDollars(jp.buyIn)} buy-in`;
 
@@ -25,7 +27,12 @@ const JackpotCard = ({ comp, payouts, className = '' }) => {
           <p className="text-xs text-slate-500">{teamsLabel}</p>
         </div>
       </div>
-      {payouts?.length ? (
+      {payouts?.length === 1 ? (
+        <p className="text-xs text-slate-500 leading-relaxed sm:max-w-[16rem] sm:text-right sm:border-l sm:border-gray-100 sm:pl-5">
+          <span className="block font-bold text-slate-900 text-sm">Winner takes all</span>
+          The top team at season end wins the full jackpot.
+        </p>
+      ) : payouts?.length ? (
         <div className="grid grid-cols-3 gap-2 sm:flex sm:gap-5 sm:border-l sm:border-gray-100 sm:pl-5">
           {payouts.slice(0, 3).map((amt, i) => (
             <div key={i} className="min-w-0 sm:text-right">

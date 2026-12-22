@@ -40,6 +40,13 @@ import { whatsappUrl, smsUrl, shareOrCopy } from './lib/share.js';
 import { Trophy, Zap, Users, TrendingUp, ArrowRight, Menu, X, Sparkles, RotateCcw, CheckCircle, AlertCircle, Clock, ChevronDown, ChevronUp, Shield, Eye, Edit3, Lock, UserCheck, Activity, Database, Bell, Search, Filter, MoreVertical, Download, RefreshCw, Hash, DollarSign, FileText, Share2, Crown, LogOut, Home, BookOpen, BarChart3, ChevronRight, Building2, Smartphone, XCircle, MinusCircle, Loader2, User, MapPin, Star, CalendarRange, LayoutDashboard, Settings2, HelpCircle, Camera, Image as ImageIcon, ChevronLeft, MessageCircle, MessageSquare } from 'lucide-react';
 
 // ─── MAIN COMPONENT ───────────────────────────────────────────────────────────
+// Admin choices for how a competition's jackpot is split (see src/lib/jackpot.js).
+const PAYOUT_OPTIONS = [
+  ['winner_takes_all', '🥇 Winner Takes All',  'The top team takes the whole jackpot'],
+  ['top2',             '🥇🥈 1st + Runner-Up', '1st takes 70%, 2nd takes 30%'],
+  ['top3',             '🥇🥈🥉 Top 3',         '1st 60%, 2nd 25%, 3rd 15%'],
+];
+
 export default function PuntingClub() {
   // Nav
   const [activeNav, setActiveNav] = useState('home');
@@ -2824,11 +2831,7 @@ export default function PuntingClub() {
                           <div>
                             <label className="block text-xs font-semibold text-brand-700 mb-2">Payout Structure</label>
                             <div className="grid grid-cols-1 gap-2">
-                              {[
-                                ['winner_takes_all',   '🥇 Winner Takes All',            'The top team takes the full prize pool (minus admin fee)'],
-                                ['top2',               '🥇🥈 1st + Runner-Up',            '1st takes the jackpot, 2nd gets a runner-up prize'],
-                                ['top3',               '🥇🥈🥉 1st + 2nd & 3rd Split',   '1st takes the jackpot, 2nd & 3rd split the runner-up pool'],
-                              ].map(([v, l, d]) => (
+                              {PAYOUT_OPTIONS.map(([v, l, d]) => (
                                 <button key={v} type="button"
                                   onClick={() => setNewComp(p => ({...p, payoutStructure: v}))}
                                   className={`p-2.5 rounded-lg border text-left text-xs transition-all ${newComp.payoutStructure === v ? 'border-brand-500 bg-brand-500/15 text-brand-700' : 'border-gray-300 text-slate-600 hover:border-gray-400'}`}
@@ -3000,7 +3003,7 @@ export default function PuntingClub() {
                                       >✨ Generate Recap</button>
                                     )}
                                     <button onClick={() => { navigator.clipboard?.writeText(`Join ${c.name}! Code: ${c.code}`); showToast('Copied!', 'success'); }} className="bg-brand-500/10 border border-brand-500/20 text-brand-700 px-2.5 py-1 rounded-lg text-xs">📋 Share</button>
-                                    <button onClick={() => { setEditingCompId(editingCompId === c.id ? null : c.id); setEditCompForm({ name: c.name, pub: c.pub, buyIn: c.buy_in ? `$${Number(c.buy_in).toLocaleString()}` : '', maxTeams: String(c.max_teams || 20), startDate: c.start_date || '', endDate: c.end_date || '', isPrivate: c.is_private || false, weeklyLimit: c.weekly_limit_cents ? String(c.weekly_limit_cents / 100) : '50', finalWeekLimit: c.final_week_limit_cents ? String(c.final_week_limit_cents / 100) : '' }); }} className="bg-brand-500/10 border border-brand-200 text-brand-700 px-2.5 py-1 rounded-lg text-xs">✏ Edit</button>
+                                    <button onClick={() => { setEditingCompId(editingCompId === c.id ? null : c.id); setEditCompForm({ name: c.name, payoutStructure: c.payout_structure || '', pub: c.pub, buyIn: c.buy_in ? `$${Number(c.buy_in).toLocaleString()}` : '', maxTeams: String(c.max_teams || 20), startDate: c.start_date || '', endDate: c.end_date || '', isPrivate: c.is_private || false, weeklyLimit: c.weekly_limit_cents ? String(c.weekly_limit_cents / 100) : '50', finalWeekLimit: c.final_week_limit_cents ? String(c.final_week_limit_cents / 100) : '' }); }} className="bg-brand-500/10 border border-brand-200 text-brand-700 px-2.5 py-1 rounded-lg text-xs">✏ Edit</button>
                                     {adminUser?.role === 'owner' && (
                                       <button
                                         onClick={() => {
@@ -3033,6 +3036,22 @@ export default function PuntingClub() {
                                   const w = Math.round((new Date(editCompForm.endDate) - new Date(editCompForm.startDate)) / (7 * 86400000));
                                   return w > 0 ? <p className="text-xs text-slate-500 mb-3">Season length: <span className="text-slate-900">{w} weeks</span></p> : null;
                                 })()}
+                                {/* Payout split in edit form */}
+                                <div className="mb-3">
+                                  <label className="block text-xs text-slate-500 mb-1.5">Payout Structure</label>
+                                  <div className="grid sm:grid-cols-3 gap-2">
+                                    {PAYOUT_OPTIONS.map(([v, l, d]) => (
+                                      <button key={v} type="button"
+                                        onClick={() => setEditCompForm(prev => ({ ...prev, payoutStructure: v }))}
+                                        className={`p-2.5 rounded-lg border text-left text-xs transition-all ${editCompForm.payoutStructure === v ? 'border-brand-500 bg-brand-500/15 text-brand-700' : 'border-gray-300 text-slate-600 hover:border-gray-400'}`}
+                                      >
+                                        <div className="font-bold mb-0.5">{l}</div>
+                                        <div className="text-slate-500 text-xs">{d}</div>
+                                      </button>
+                                    ))}
+                                  </div>
+                                  {!editCompForm.payoutStructure && <p className="text-xs text-brand-700 mt-1.5">Not set yet. Members see "your host confirms the split" until you pick one.</p>}
+                                </div>
                                 {/* Private toggle in edit form */}
                                 <div>
                                   <label className="block text-xs text-slate-500 mb-1.5">Visibility</label>
@@ -3047,7 +3066,7 @@ export default function PuntingClub() {
                                 </div>
                                 <div className="flex gap-2">
                                   <button onClick={() => setEditingCompId(null)} className="flex-1 border border-gray-300 text-slate-600 py-2 rounded-lg text-sm">Cancel</button>
-                                  <button onClick={() => updateCompetition(c.id, { name: editCompForm.name, pub: editCompForm.pub, buyIn: editCompForm.buyIn, maxTeams: editCompForm.maxTeams, startDate: editCompForm.startDate, endDate: editCompForm.endDate, isPrivate: editCompForm.isPrivate, weeklyLimit: editCompForm.weeklyLimit, finalWeekLimit: editCompForm.finalWeekLimit })} className="flex-1 bg-brand-600 text-white font-bold py-2 rounded-lg text-sm">Save Changes</button>
+                                  <button onClick={() => updateCompetition(c.id, { payoutStructure: editCompForm.payoutStructure || undefined, name: editCompForm.name, pub: editCompForm.pub, buyIn: editCompForm.buyIn, maxTeams: editCompForm.maxTeams, startDate: editCompForm.startDate, endDate: editCompForm.endDate, isPrivate: editCompForm.isPrivate, weeklyLimit: editCompForm.weeklyLimit, finalWeekLimit: editCompForm.finalWeekLimit })} className="flex-1 bg-brand-600 text-white font-bold py-2 rounded-lg text-sm">Save Changes</button>
                                 </div>
                               </div>
                             )}
