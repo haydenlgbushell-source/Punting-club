@@ -1,7 +1,8 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { betStatus } from '../../lib/betMath.js';
 import { formatCutoff } from '../../lib/auTime.js';
-import { Trophy, Users, ChevronLeft, Clock, Crown, ChevronDown } from 'lucide-react';
+import { Trophy, Users, ChevronLeft, Clock, Crown, ChevronDown, Star } from 'lucide-react';
+import { ladderStandings, betOfTheWeek } from '../../lib/ladder.js';
 import Badge from '../Badge.jsx';
 import LegDot from '../LegDot.jsx';
 import BetSlipCard from '../BetSlipCard.jsx';
@@ -61,6 +62,17 @@ const LeaderboardView = () => {
     return Math.max(...enrichedLeaderboardTeams.map(t => parseCurrency(t.total)));
   }, [enrichedLeaderboardTeams]);
 
+  const currentWeekNo = currentWeekNum + 1;
+  const standings = useMemo(() => ladderStandings(enrichedLeaderboardTeams, currentWeekNo), [enrichedLeaderboardTeams, currentWeekNo]);
+  const bestBet = useMemo(() => betOfTheWeek(enrichedLeaderboardTeams, currentWeekNo - 1), [enrichedLeaderboardTeams, currentWeekNo]);
+
+  // "▲ 2" / "▼ 1" since last week. Arrow shape and colour both carry it.
+  const Move = ({ move }) => (!move ? null : (
+    <span className={`text-xs font-bold tabular-nums ${move > 0 ? 'text-green-700' : 'text-orange-700'}`} aria-label={move > 0 ? `Up ${move} since last week` : `Down ${-move} since last week`}>
+      {move > 0 ? '▲' : '▼'} {Math.abs(move)}
+    </span>
+  ));
+
   const getComputedStatus = (weekBet) => betStatus(weekBet?.legs, weekBet?.overallStatus);
 
   const getRowBg = (isMe) => (isMe ? 'bg-[#FBF6E6]' : 'bg-white');
@@ -114,6 +126,18 @@ const LeaderboardView = () => {
 
         <JackpotCard comp={comp} className="mb-4" />
 
+        {bestBet && (
+          <div className="bg-brand-900 text-white rounded-2xl p-4 mb-4 flex items-center gap-3">
+            <span className="w-10 h-10 rounded-xl bg-gold-500 text-brand-950 flex items-center justify-center flex-shrink-0"><Star className="w-5 h-5" /></span>
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] uppercase tracking-wider font-bold text-brand-200">Bet of the week · Week {bestBet.bet.weekNumber}</p>
+              <p className="text-sm font-bold truncate">{bestBet.team.team} · {bestBet.bet.legs?.length > 1 ? `${bestBet.bet.legs.length}-leg ${String(bestBet.bet.type || 'multi').toLowerCase()}` : (bestBet.bet.type || 'Bet')}</p>
+              <p className="text-xs text-brand-100 truncate">{[bestBet.bet.combinedOdds ? `${bestBet.bet.stake} at $${Number(bestBet.bet.combinedOdds).toFixed(2)}` : bestBet.bet.stake, bestBet.bet.submittedBy ? `by ${bestBet.bet.submittedBy.split(/\s+/)[0]}` : null].filter(Boolean).join(' · ')}</p>
+            </div>
+            <span className="font-display text-2xl font-bold text-gold-300 tabular-nums whitespace-nowrap">+${(bestBet.profitCents / 100).toLocaleString('en-AU', { maximumFractionDigits: 0 })}</span>
+          </div>
+        )}
+
         {/* View toggle */}
         <div className="inline-flex p-1 mb-4 bg-white border border-gray-200 rounded-full">
           {[['current', 'This week'], ['season', 'Season']].map(([v, l]) => (
@@ -155,6 +179,8 @@ const LeaderboardView = () => {
             const rowBg = getRowBg(isMe);
             const teamTotal = parseCurrency(team.total);
             const behind = leaderTotal - teamTotal;
+            const st = standings.get(team.id) || { rank: team.rank, tied: false, move: 0 };
+            const levelLabel = st.tied ? (st.rank === 1 ? 'Joint leader' : 'Level') : (team.rank === 1 ? 'Leader' : '—');
 
             return (
               <div key={rowId} className={rowBg}>
@@ -163,13 +189,13 @@ const LeaderboardView = () => {
                 <div
                   className="md:hidden cursor-pointer active:bg-gray-100/60 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
                   role="button" tabIndex={0} aria-expanded={isOpen}
-                  aria-label={`${team.team}, rank ${team.rank}, ${team.total}. Tap to ${isOpen ? 'collapse' : 'expand'} details`}
+                  aria-label={`${team.team}, ${st.tied ? 'equal ' : 'rank '}${st.rank}, ${team.total}. Tap to ${isOpen ? 'collapse' : 'expand'} details`}
                   onClick={() => toggleRow(rowId)}
                   onKeyDown={(e) => rowKeyDown(e, rowId)}
                 >
                   {/* Top row: rank, name, total */}
                   <div className="flex items-center gap-3 px-4 pt-3 pb-0.5">
-                    <RankBadge rank={team.rank} />
+                    <RankBadge rank={st.rank} tied={st.tied} />
                     <div className="min-w-0 flex-1">
                       <div className="font-bold text-sm truncate flex items-center gap-1">
                         {team.team}
@@ -183,21 +209,17 @@ const LeaderboardView = () => {
 
                   {/* Bottom row: behind, members, status, chevron */}
                   <div className="flex items-center gap-2 pl-[60px] pr-4 pb-3">
-                    <span className="text-slate-400 text-xs">{team.members} members</span>
-                    {behind > 0 && (
-                      <>
-                        <span className="text-slate-300 text-xs">·</span>
-                        <span className="text-slate-500 text-xs font-semibold">
-                          ${behind.toLocaleString("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} behind
-                        </span>
-                      </>
+                    <Move move={st.move} />
+                    {st.move !== 0 && <span className="text-slate-300 text-xs" aria-hidden="true">·</span>}
+                    {behind > 0 ? (
+                      <span className="text-slate-500 text-xs font-semibold">
+                        ${behind.toLocaleString("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} behind
+                      </span>
+                    ) : (
+                      <span className="text-green-700 text-xs font-bold">{levelLabel === '—' ? 'Leader' : levelLabel}</span>
                     )}
-                    {behind === 0 && team.rank === 1 && (
-                      <>
-                        <span className="text-slate-300 text-xs">·</span>
-                        <span className="text-green-600 text-xs font-bold">Leader</span>
-                      </>
-                    )}
+                    <span className="text-slate-300 text-xs" aria-hidden="true">·</span>
+                    <span className="text-slate-500 text-xs">{team.members} members</span>
                     <div className="ml-auto flex items-center gap-1.5">
                       {weekBet && <Badge status={computedStatus} />}
                       <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
@@ -209,19 +231,19 @@ const LeaderboardView = () => {
                 <div
                   className="hidden md:grid grid-cols-12 gap-2 items-center px-4 py-3 cursor-pointer hover:bg-gray-50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
                   role="button" tabIndex={0} aria-expanded={isOpen}
-                  aria-label={`${team.team}, rank ${team.rank}, ${team.total}. Activate to ${isOpen ? 'collapse' : 'expand'} details`}
+                  aria-label={`${team.team}, ${st.tied ? 'equal ' : 'rank '}${st.rank}, ${team.total}. Activate to ${isOpen ? 'collapse' : 'expand'} details`}
                   onClick={() => toggleRow(rowId)}
                   onKeyDown={(e) => rowKeyDown(e, rowId)}
                 >
                   <div className="col-span-1">
-                    <RankBadge rank={team.rank} />
+                    <RankBadge rank={st.rank} tied={st.tied} />
                   </div>
                   <div className="col-span-3 min-w-0 pl-1">
                     <div className="font-bold text-sm truncate flex items-center gap-1">
                       {team.team}
                       {isMe && <span className="text-[10px] font-bold uppercase bg-gold-500 text-brand-950 rounded-full px-1.5 py-0.5 flex-shrink-0">You</span>}
                     </div>
-                    <div className="text-slate-400 text-xs">{team.members} members</div>
+                    <div className="text-slate-500 text-xs flex items-center gap-1.5"><Move move={st.move} />{team.members} members</div>
                   </div>
                   <div className="col-span-1 text-right">
                     <div className="font-display font-bold text-slate-900 text-lg tabular-nums">{team.total}</div>
@@ -229,7 +251,7 @@ const LeaderboardView = () => {
                   <div className="col-span-1 text-right">
                     {behind > 0
                       ? <span className="text-slate-500 text-xs font-semibold">${behind.toLocaleString("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                      : <span className="text-green-600 text-xs font-bold">{team.rank === 1 ? 'Leader' : '—'}</span>
+                      : <span className="text-green-700 text-xs font-bold">{levelLabel}</span>
                     }
                   </div>
                   <div className="col-span-6 pl-3 border-l border-gray-200">

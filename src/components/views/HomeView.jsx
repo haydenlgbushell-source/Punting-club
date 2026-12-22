@@ -4,6 +4,8 @@ import { Page, PageHeader, Card, CardTitle, RankBadge, btn, useCountdown } from 
 import WeeklyRecapCard from '../WeeklyRecapCard.jsx';
 import { money, budgetHeadline } from '../BetBudget.jsx';
 import JackpotCard from '../JackpotCard.jsx';
+import { whatsappUrl, remindMessage } from '../../lib/share.js';
+import { ladderStandings } from '../../lib/ladder.js';
 import { useApp } from '../../context/AppContext.jsx';
 
 const HomeView = ({
@@ -57,8 +59,18 @@ const HomeView = ({
     const weekNo = comp?.start_date ? calcCurrentWeek(comp.start_date) : null;
     const thisWeekBets = (myTeamData?.bets || []).filter(b => b.weekNumber === currentWeekNum + 1);
     const myName = `${currentUser?.firstName || ''} ${currentUser?.lastName || ''}`.trim();
-    const myTurn = currentBettor && myName && currentBettor === myName;
+    const bettorMember = currentBettor ? teamMembers.find(m => m.name === currentBettor && m.role !== 'pending') : null;
+    const myTurn = !!currentBettor && (bettorMember ? bettorMember.user_id === currentUser?.id : currentBettor === myName);
+    const bettorFirst = (currentBettor || '').split(/\s+/)[0];
+    const outOfBudget = !!(myBetBudget && myBetBudget.leftCents <= 0);
+    // Someone else's turn, no bet yet, bets still open: offer a one-tap nudge.
+    const canRemind = !myTurn && !!currentBettor && thisWeekBets.length === 0 && !!closesIn;
+    const remindHref = canRemind
+      ? whatsappUrl(remindMessage({ name: currentBettor, teamName: myTeamName, url: `${window.location.origin}/?nav=team` }), bettorMember?.users?.phone)
+      : null;
+    const activeCount = teamMembers.filter(m => m.role !== 'pending').length;
     const ladder = enrichedLeaderboardTeams.slice(0, 5);
+    const standings = ladderStandings(enrichedLeaderboardTeams, currentWeekNum + 1);
     const meOnLadder = enrichedLeaderboardTeams.find(t => t.team === myTeamName);
     return (
       <Page>
@@ -75,9 +87,9 @@ const HomeView = ({
             {thisWeekBets.length > 0 ? (
               <p className="font-display text-2xl sm:text-3xl font-bold leading-tight">Bet's in. {thisWeekBets.length === 1 ? '1 bet' : `${thisWeekBets.length} bets`} placed.</p>
             ) : myTurn ? (
-              <p className="font-display text-2xl sm:text-3xl font-bold leading-tight">It's your turn to bet</p>
+              <p className="font-display text-2xl sm:text-3xl font-bold leading-tight">You're up, {currentUser?.firstName || 'mate'}</p>
             ) : (
-              <p className="font-display text-2xl sm:text-3xl font-bold leading-tight">{currentBettor ? `It's ${currentBettor}'s turn to bet` : 'No bet in yet'}</p>
+              <p className="font-display text-2xl sm:text-3xl font-bold leading-tight">{currentBettor ? `It's ${bettorFirst}'s turn to bet` : 'No bet in yet'}</p>
             )}
             <p className="text-brand-100 text-sm mt-1">{closesIn ? `Bets close in ${closesIn}` : 'Bets are closed for this week'}</p>
             {myBetBudget && (
@@ -92,14 +104,25 @@ const HomeView = ({
               </div>
             )}
             <div className="flex gap-2 flex-wrap mt-4">
-              {!(myBetBudget && myBetBudget.leftCents <= 0) && (
-                <button onClick={() => setShowBetAnalyzer(true)} className={btn.primary}>{thisWeekBets.length > 0 ? 'Add another bet' : 'Submit bet'}</button>
+              {remindHref ? (
+                <>
+                  <a href={remindHref} target="_blank" rel="noopener noreferrer" className={btn.primary}><MessageCircle className="w-4 h-4" /> Remind {bettorFirst}</a>
+                  {!outOfBudget && (
+                    <button onClick={() => setShowBetAnalyzer(true)} className="inline-flex items-center justify-center gap-1.5 border border-white/25 hover:border-white/50 text-white font-semibold rounded-full px-5 py-2.5 text-sm transition-colors">Bet anyway</button>
+                  )}
+                </>
+              ) : (
+                <>
+                  {!outOfBudget && (
+                    <button onClick={() => setShowBetAnalyzer(true)} className={btn.primary}>{thisWeekBets.length > 0 ? 'Add another bet' : myTurn ? 'Place your bet' : 'Submit bet'}</button>
+                  )}
+                  <button onClick={() => navigateTo('team')} className="inline-flex items-center justify-center gap-1.5 border border-white/25 hover:border-white/50 text-white font-semibold rounded-full px-5 py-2.5 text-sm transition-colors">My team <ArrowRight className="w-4 h-4" /></button>
+                </>
               )}
-              <button onClick={() => navigateTo('team')} className="inline-flex items-center justify-center gap-1.5 border border-white/25 hover:border-white/50 text-white font-semibold rounded-full px-5 py-2.5 text-sm transition-colors">My team <ArrowRight className="w-4 h-4" /></button>
             </div>
           </div>
           <div className="grid grid-cols-3 sm:grid-cols-1 gap-3 sm:gap-2 sm:text-right sm:border-l sm:border-white/10 sm:pl-6">
-            {[['Position', meOnLadder ? `#${meOnLadder.rank}` : '—'], ['Total won', myTeamData?.total || '$0.00'], ['Members', teamMembers.length || '—']].map(([l, v]) => (
+            {[['Position', meOnLadder ? (standings.get(meOnLadder.id)?.tied ? `=${standings.get(meOnLadder.id).rank}` : `#${standings.get(meOnLadder.id)?.rank ?? meOnLadder.rank}`) : '—'], ['Total won', myTeamData?.total || '$0.00'], ['Members', activeCount || '—']].map(([l, v]) => (
               <div key={l} className="min-w-0">
                 <p className="text-[11px] uppercase tracking-wider font-bold text-brand-200">{l}</p>
                 <p className="font-display text-2xl font-bold leading-tight tabular-nums truncate">{v}</p>
@@ -122,7 +145,7 @@ const HomeView = ({
                   const isMe = t.team === myTeamName;
                   return (
                     <div key={t.id || t.team} className={`flex items-center gap-3 py-2.5 ${isMe ? 'bg-[#FBF6E6] -mx-5 px-5' : ''}`}>
-                      <RankBadge rank={t.rank} />
+                      <RankBadge rank={standings.get(t.id)?.rank ?? t.rank} tied={!!standings.get(t.id)?.tied} />
                       <span className="flex-1 min-w-0 truncate font-semibold text-sm text-slate-900">{t.team}</span>
                       {isMe && <span className="text-[10px] font-bold uppercase bg-gold-500 text-brand-950 rounded-full px-1.5 py-0.5">You</span>}
                       <span className="font-display text-lg font-bold tabular-nums text-slate-900">{t.total}</span>

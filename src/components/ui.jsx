@@ -72,10 +72,11 @@ export const Countdown = ({ to, className = 'text-brand-700' }) => {
 };
 
 // Gold / silver / bronze rank badge, plain for the rest.
-export const RankBadge = ({ rank }) => {
+// tied: another team has the same total, shown as "=2".
+export const RankBadge = ({ rank, tied = false }) => {
   const tone = rank === 1 ? 'bg-gold-500 text-brand-950'
     : rank === 2 ? 'bg-slate-300 text-slate-800'
     : rank === 3 ? 'bg-amber-700 text-white'
     : 'bg-gray-100 text-slate-600';
-  return <span className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold tabular-nums flex-shrink-0 ${tone}`}>{rank}</span>;
+  return <span className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold tabular-nums flex-shrink-0 ${tone}`} aria-label={tied ? `Equal ${rank}` : `Rank ${rank}`}>{tied ? `=${rank}` : rank}</span>;
 };
