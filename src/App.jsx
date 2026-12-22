@@ -15,7 +15,7 @@ import LeaderboardView from './components/views/LeaderboardView.jsx';
 import WeeklySummaryView from './components/views/WeeklySummaryView.jsx';
 import MyTeamView from './components/views/MyTeamView.jsx';
 import { AppContext } from './context/AppContext.jsx';
-import { genCode, parseAnalysisJSON, validatePhone, calcCurrentWeek, weeklyLimitFor } from './utils.js';
+import { genCode, parseAnalysisJSON, validatePhone, calcCurrentWeek } from './utils.js';
 import {
   apiSignUp, apiLogin, apiVerifySession, apiAdminLogin,
   apiGetActiveCompetitions, apiCreateCompetition, apiUpdateCompStatus, apiDeleteCompetition, apiAdvanceWeek,
@@ -32,6 +32,8 @@ import {
 import { buildSlipPrompt } from './lib/slipPrompt.js';
 import { pushState, enablePush, disablePush, registerServiceWorker, resyncPush } from './lib/push.js';
 import { betStatus } from './lib/betMath.js';
+import { weeklyBudget } from './lib/weeklyLimit.js';
+import BetBudget, { money } from './components/BetBudget.jsx';
 import { oauthEnabled, oauthProviders, startOAuth, isOAuthReturn, finishOAuthFromUrl } from './lib/supabaseClient.js';
 import { nextCutoff, ageOn, formatAuDateTime, formatCutoff } from './lib/auTime.js';
 import { Trophy, Zap, Users, TrendingUp, ArrowRight, Menu, X, Sparkles, RotateCcw, CheckCircle, AlertCircle, Clock, ChevronDown, ChevronUp, Shield, Eye, Edit3, Lock, UserCheck, Activity, Database, Bell, Search, Filter, MoreVertical, Download, RefreshCw, Hash, DollarSign, FileText, Share2, Crown, LogOut, Home, BookOpen, BarChart3, ChevronRight, Building2, Smartphone, XCircle, MinusCircle, Loader2, User, MapPin, Star, CalendarRange, LayoutDashboard, Settings2, HelpCircle, Camera, Image as ImageIcon, ChevronLeft } from 'lucide-react';
@@ -714,7 +716,7 @@ export default function PuntingClub() {
       estimatedReturn: `$${((b.estimated_return||0)/100).toFixed(2)}`, overallStatus: b.overall_status,
       // Actual gross return (reduced for void legs; stake back if all void) from the server's shared rules
       actualReturn: `$${((b.actual_return ?? 0)/100).toFixed(2)}`, returnReduced: !!b.return_reduced,
-      weekNumber: b.week_number,
+      weekNumber: b.week_number, stakeCents: b.stake || 0, rejected: !!b.rejected,
       submittedAt: formatAuDateTime(b.submitted_at), submittedAtIso: b.submitted_at || null,
       submittedBy: b.submitted_by_name || null,
       legs: (b.bet_legs||[]).map(l => ({ id: l.id, legNumber: l.leg_number, selection: l.selection, event: l.event, market: l.market, odds: l.odds, status: l.status, resultNote: l.result_note, eventDate: l.event_date, startTime: l.start_time, resultSourceUrl: l.result_source_url || null, needsReview: !!l.needs_review, settledBy: l.settled_by || null })),
@@ -1410,10 +1412,14 @@ export default function PuntingClub() {
           showToast(msg, 'error');
           return;
         }
-        // Validate stake doesn't exceed weekly budget
+        // A slip over the whole weekly limit can never be submitted. (What's left
+        // for the chosen team is checked on the next step and by the server.)
         const stakeNum = parseFloat((parsed.stake || '0').replace(/[^0-9.]/g,''));
-        const limit = weeklyLimitFor(viewedCompForLimit);
-        if (stakeNum > limit) { showToast(`Stake $${stakeNum} exceeds the $${limit}/week limit for this competition.`, 'warning'); return; }
+        const { limitCents } = betBudgetFor(null);
+        if (Math.round(stakeNum * 100) > limitCents) {
+          showToast(`This slip's stake is ${money(Math.round(stakeNum * 100))}, over the ${money(limitCents)} weekly limit.`, 'warning');
+          return;
+        }
         const enrichedBet = { ...parsed, betType: parsed.betType || 'Multi', legs: parsed.legs || [], timestamp: new Date().toLocaleTimeString(), images: uploadedImages.length };
         setAnalyzedBet(enrichedBet);
         // Auto-select the user's own team
@@ -1426,8 +1432,15 @@ export default function PuntingClub() {
     finally { setAnalyzing(false); }
   };
 
-  // Competition whose limits apply to the bet being entered.
-  const viewedCompForLimit = activeCompetitions.find(c => c.code === (viewedCompetitionCode || currentUser?.competitionCode)) || null;
+  // Competition whose limits apply to the bet being entered (the one on screen,
+  // same as currentWeekNum and the ladder).
+  const viewedCompForLimit = activeCompetitions.find(c => c.code === (viewedCompetitionCode || currentUser?.competitionCode || activeCompetitions[0]?.code)) || null;
+  // Money a team has left this week — same rule the server enforces (src/lib/weeklyLimit.js).
+  const betBudgetFor = (team) => weeklyBudget(viewedCompForLimit, (team?.bets || []).map(b => ({
+    stakeCents: b.stakeCents ?? Math.round(parseFloat(String(b.stake || '0').replace(/[^0-9.]/g, '')) * 100),
+    submittedAt: b.submittedAtIso,
+    rejected: b.rejected,
+  })));
 
   const submitBet = async ({ allowDuplicate = false } = {}) => {
     if (submittingBet) return;
@@ -1437,14 +1450,12 @@ export default function PuntingClub() {
     if (!team?.id) { showToast('Could not find that team — refresh and try again.', 'error'); return; }
 
     // Friendly pre-check of the weekly limit (the server enforces it too).
-    const weekLimit = weeklyLimitFor(viewedCompForLimit);
-    const weeklyUsed = (team.bets || [])
-      .filter(b => b.weekNumber === currentWeekNum + 1)
-      .reduce((sum, b) => sum + parseFloat((b.stake || '0').replace(/[^0-9.]/g, '')), 0);
+    const budget = betBudgetFor(team);
     const newStake = parseFloat((analyzedBet?.stake || '0').replace(/[^0-9.]/g, ''));
-    if (weeklyUsed + newStake > weekLimit) {
-      const remaining = Math.max(0, weekLimit - weeklyUsed).toFixed(2);
-      showToast(`Weekly limit exceeded — $${weeklyUsed.toFixed(2)} already staked this week. Only $${remaining} remaining.`, 'warning');
+    if (Math.round(newStake * 100) > budget.leftCents) {
+      showToast(budget.leftCents <= 0
+        ? `${team.team} has used this week's ${money(budget.limitCents)} limit.`
+        : `${team.team} only has ${money(budget.leftCents)} left this week, and this slip is ${money(Math.round(newStake * 100))}.`, 'warning');
       return;
     }
 
@@ -1578,6 +1589,8 @@ export default function PuntingClub() {
   const myTeamName = (isLoggedIn && viewedMyTeam?.team_name) || currentUser?.teamName || '';
   // Match by id first (names can repeat across competitions); never fall back to another team.
   const myTeamData = (viewedMyTeam?.id && leaderboardTeams.find(t => t.id === viewedMyTeam.id)) || (myTeamName && leaderboardTeams.find(t => t.team === myTeamName)) || null;
+  // What my team has left to bet this week (null until the ladder has loaded).
+  const myBetBudget = myTeamData ? betBudgetFor(myTeamData) : null;
   // Role the current user holds in the actively viewed team — syncs automatically when teamMembers loads
   const viewedRole = (() => {
     if (!currentUser?.id || teamMembers.length === 0) return currentUser?.role || 'member';
@@ -1694,7 +1707,7 @@ export default function PuntingClub() {
     teamsInViewedComp, viewedMyTeam, userCompetitions,
     // Leaderboard / team data
     leaderboardTeams, enrichedLeaderboardTeams, teamMembers,
-    myTeamName, myTeamData, allDepositsConfirmed, currentWeekNum, nextWedCutoff,
+    myTeamName, myTeamData, myBetBudget, allDepositsConfirmed, currentWeekNum, nextWedCutoff,
     currentBettor, currentWeekBettorIdx,
     // Result checking
     lastChecked, resultLog,
@@ -3835,14 +3848,21 @@ export default function PuntingClub() {
       {showBetAnalyzer && (
         <Modal title="Submit this week’s bet" maxWidth="max-w-2xl" onClose={() => { setShowBetAnalyzer(false); resetBetAnalyzer(); }}>
           <div className="p-4 space-y-4">
-            {!analyzedBet ? (
+            {!analyzedBet ? (() => {
+              // Show what's left before anyone goes to the trouble of uploading a slip.
+              const sheetBudget = myTeamData ? betBudgetFor(myTeamData) : null;
+              const limitUsed = !!sheetBudget && sheetBudget.leftCents <= 0;
+              return (
               <>
-                {myTeamName && (
+                {sheetBudget ? (
+                  <BetBudget budget={sheetBudget} teamName={myTeamName ? `Submitting for ${myTeamName}` : null} nextCutoff={nextWedCutoff} />
+                ) : myTeamName && (
                   <div className="flex items-center gap-2 bg-brand-500/10 border border-brand-500/20 rounded-lg px-3 py-2">
                     <Users className="w-4 h-4 text-brand-700 flex-shrink-0" />
                     <span className="text-sm text-brand-700">Submitting for <strong className="text-brand-700">{myTeamName}</strong></span>
                   </div>
                 )}
+                {!limitUsed && (<>
                 <div className="border-2 border-dashed border-brand-200 bg-brand-50/60 rounded-2xl p-3 sm:p-4">
                   <input ref={fileInputRef} type="file" multiple accept="image/*" onChange={handleImageUpload} className="hidden" />
                   <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" onChange={handleImageUpload} className="hidden" />
@@ -3856,7 +3876,7 @@ export default function PuntingClub() {
                       Choose screenshots
                     </button>
                   </div>
-                  <p className="text-slate-500 text-xs mt-3 text-center">Up to {MAX_IMAGES} images · ${weeklyLimitFor(viewedCompForLimit)} weekly limit · closes {formatCutoff(nextWedCutoff)}</p>
+                  <p className="text-slate-500 text-xs mt-3 text-center">Up to {MAX_IMAGES} images · bets close {formatCutoff(nextWedCutoff)}</p>
                 </div>
                 {uploadedImages.length > 0 && (
                   <div className="grid grid-cols-2 gap-3">
@@ -3871,8 +3891,10 @@ export default function PuntingClub() {
                 <button onClick={analyzeBetSlips} disabled={analyzing || !uploadedImages.length} className="w-full bg-brand-700 hover:bg-brand-800 disabled:from-gray-300 disabled:to-gray-300 text-white disabled:text-gray-500 font-bold py-3 rounded-xl transition-all text-sm">
                   {analyzing ? <><Loader2 className="w-4 h-4 animate-spin inline mr-1.5" />Analyzing… (10–15 seconds)</> : 'Analyze Bet Slip'}
                 </button>
+                </>)}
               </>
-            ) : (
+              );
+            })() : (
               <>
                 <div className="bg-green-50 border border-green-500/40 rounded-xl px-4 py-3 flex items-center gap-3">
                   <div className="w-8 h-8 bg-green-500 rounded-full flex items-center justify-center text-sm font-bold flex-shrink-0">✓</div>
@@ -3885,10 +3907,9 @@ export default function PuntingClub() {
                 {(() => {
                   const myTeams = leaderboardTeams.filter(t => currentUser?.allTeamIds?.includes(t.id) || t.team === myTeamName);
                   const selectedTeam = myTeams.find(t => t.team === selectedTeamForBet);
-                  const weeklyUsed = selectedTeam
-                    ? (selectedTeam.bets || []).filter(b => b.weekNumber === currentWeekNum + 1).reduce((sum, b) => sum + parseFloat((b.stake || '0').replace(/[^0-9.]/g, '')), 0)
-                    : 0;
-                  const remaining = Math.max(0, weeklyLimitFor(viewedCompForLimit) - weeklyUsed);
+                  const teamBudget = selectedTeam ? betBudgetFor(selectedTeam) : null;
+                  const stakeCents = Math.round(parseFloat(String(analyzedBet?.stake || '0').replace(/[^0-9.]/g, '')) * 100) || 0;
+                  const over = !!teamBudget && stakeCents > teamBudget.leftCents;
                   return (
                     <div>
                       <label className="block text-xs font-semibold text-brand-700 mb-1.5">Submit for team *</label>
@@ -3896,10 +3917,16 @@ export default function PuntingClub() {
                         <option value="">Choose a team…</option>
                         {myTeams.map(t => <option key={t.team} value={t.team}>{t.team}</option>)}
                       </select>
-                      {selectedTeamForBet && (
-                        <div className={`mt-2 flex items-center justify-between text-xs px-1 ${remaining <= 0 ? 'text-red-700' : remaining < 25 ? 'text-brand-700' : 'text-slate-500'}`}>
-                          <span>Weekly budget used: <strong>${weeklyUsed.toFixed(2)}</strong> of ${weeklyLimitFor(viewedCompForLimit)}</span>
-                          <span className="font-semibold">${remaining.toFixed(2)} remaining</span>
+                      {teamBudget && (
+                        <div className={`mt-2 rounded-lg px-3 py-2 text-xs ${over ? 'bg-red-50 border border-red-200 text-red-700' : 'bg-gray-50 border border-gray-200 text-slate-600'}`}>
+                          {over ? (
+                            <span><strong>Over the limit.</strong> This slip is {money(stakeCents)} but {selectedTeam.team} has {money(teamBudget.leftCents)} left this week.</span>
+                          ) : (
+                            <span className="flex items-center justify-between gap-2">
+                              <span>{money(teamBudget.leftCents)} left this week</span>
+                              <span className="font-semibold tabular-nums">{money(teamBudget.leftCents - stakeCents)} left after this bet</span>
+                            </span>
+                          )}
                         </div>
                       )}
                     </div>

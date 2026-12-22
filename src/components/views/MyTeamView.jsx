@@ -6,6 +6,7 @@ import PermissionBadge from '../PermissionBadge.jsx';
 import SwitcherDropdown from '../SwitcherDropdown.jsx';
 import { useApp } from '../../context/AppContext.jsx';
 import { formatAuDate } from '../../lib/auTime.js';
+import { budgetHeadline } from '../BetBudget.jsx';
 
 const MyTeamView = ({
   teamFinalised, depositPerMember,
@@ -17,7 +18,7 @@ const MyTeamView = ({
     isLoggedIn, currentUser, viewedRole, navHistory, goBack,
     activeCompetitions, effectiveViewedCode, switchViewedCompetition,
     teamsInViewedComp, viewedMyTeam, switchViewedTeam, userCompetitions,
-    teamMembers, myTeamName, myTeamData, allDepositsConfirmed,
+    teamMembers, myTeamName, myTeamData, myBetBudget, allDepositsConfirmed,
     currentWeekNum, currentBettor, currentWeekBettorIdx,
     setShowBetAnalyzer, setShowLoginModal,
     approveMember, rejectMember, toggleDepositPaid, updateMemberRole,
@@ -158,10 +159,13 @@ const MyTeamView = ({
           {(() => {
             const thisWeekBets = (myTeamData?.bets || []).filter(b => b.weekNumber === currentWeekNum + 1);
             return (
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="font-bold text-slate-900 flex items-center gap-1.5"><BarChart3 className="w-4 h-4 text-brand-600" /> This week's bet</h3>
-                {thisWeekBets.length > 0 && (
-                  <button onClick={() => setShowBetAnalyzer(true)} className="text-xs font-semibold text-brand-600 hover:text-brand-700 border border-brand-200 hover:bg-brand-500/10 px-2.5 py-1.5 rounded-lg transition-all">+ Add Bet</button>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <h3 className="font-bold text-slate-900 flex items-center gap-1.5 whitespace-nowrap"><BarChart3 className="w-4 h-4 text-brand-600" /> This week's bet</h3>
+                {myBetBudget && (
+                  <span className={`ml-auto text-xs font-semibold rounded-full px-2.5 py-1 tabular-nums whitespace-nowrap ${myBetBudget.leftCents <= 0 ? 'bg-red-50 text-red-700' : 'bg-brand-50 text-brand-700'}`}>{budgetHeadline(myBetBudget)}</span>
+                )}
+                {thisWeekBets.length > 0 && myBetBudget?.leftCents !== 0 && (
+                  <button onClick={() => setShowBetAnalyzer(true)} className="text-xs font-semibold text-brand-600 hover:text-brand-700 border border-brand-200 hover:bg-brand-500/10 px-2.5 py-1.5 rounded-lg transition-all whitespace-nowrap">+ Add Bet</button>
                 )}
               </div>
             );
