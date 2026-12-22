@@ -7,6 +7,7 @@ import Badge from '../Badge.jsx';
 import LegDot from '../LegDot.jsx';
 import BetSlipCard from '../BetSlipCard.jsx';
 import JackpotCard from '../JackpotCard.jsx';
+import { PAYOUT_SPLITS } from '../../lib/jackpot.js';
 import SwitcherDropdown from '../SwitcherDropdown.jsx';
 import { useApp } from '../../context/AppContext.jsx';
 import { Page, PageHeader, BackButton, Card, Countdown, RankBadge, btn } from '../ui.jsx';
@@ -78,6 +79,8 @@ const LeaderboardView = () => {
   const getRowBg = (isMe) => (isMe ? 'bg-[#FBF6E6]' : 'bg-white');
 
   const comp = activeCompetitions.find(c => c.code === effectiveViewedCode);
+  // Places paid from the jackpot (0 until the host picks a prize split).
+  const paidPlaces = PAYOUT_SPLITS[comp?.payout_structure]?.length || 0;
   const weekLabel = (() => {
     const wk = comp?.start_date ? calcCurrentWeek(comp.start_date) : '—';
     const total = comp?.weeks || '—';
@@ -183,7 +186,20 @@ const LeaderboardView = () => {
             const levelLabel = st.tied ? (st.rank === 1 ? 'Joint leader' : 'Level') : (team.rank === 1 ? 'Leader' : '—');
 
             return (
-              <div key={rowId} className={rowBg}>
+              <React.Fragment key={rowId}>
+              {(() => {
+                // Line under the last paid place; teams tied on that place stay above it.
+                if (!paidPlaces || idx === 0) return null;
+                const prev = standings.get(enrichedLeaderboardTeams[idx - 1].id);
+                if (!prev || prev.rank > paidPlaces || st.rank <= paidPlaces) return null;
+                return (
+                  <div role="separator" aria-label={`Teams above this line are in the money. Top ${paidPlaces} paid.`} className="px-4 py-1.5 bg-brand-50 border-t border-dashed border-brand-300 text-[11px] font-bold uppercase tracking-wider text-brand-800 flex items-center justify-between">
+                    <span>In the money above this line</span>
+                    <span className="normal-case tracking-normal font-semibold text-brand-700">{paidPlaces === 1 ? 'Winner takes all' : `Top ${paidPlaces} paid`}</span>
+                  </div>
+                );
+              })()}
+              <div className={rowBg}>
 
                 {/* ── MOBILE CARD (shown below md) ── */}
                 <div
@@ -342,6 +358,7 @@ const LeaderboardView = () => {
                   </div>
                 )}
               </div>
+              </React.Fragment>
             );
           })}
         </div>
