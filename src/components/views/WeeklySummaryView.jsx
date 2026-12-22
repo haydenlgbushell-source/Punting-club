@@ -169,7 +169,7 @@ const WeeklySummaryView = () => {
               {[
                 ['Bets placed', prevBetsSubmitted.length],
                 ['Won', prevWinRate !== null ? `${prevWinRate}%` : '—'],
-                ['Season pot', totalWinnings > 0 ? money(totalWinnings) : '$0'],
+                ['Won by all teams', totalWinnings > 0 ? money(totalWinnings) : '$0'],
               ].map(([l, v]) => (
                 <div key={l} className="p-4 text-center min-w-0">
                   <p className="text-[11px] uppercase tracking-wider font-bold text-slate-500 mb-0.5">{l}</p>
