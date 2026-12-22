@@ -50,3 +50,36 @@ test('ageOn: 18th birthday counts from the Australian date', () => {
   assert.equal(ageOn('2008-11-09', now), 17);
   assert.equal(ageOn('not-a-date', now), null);
 });
+
+// ── Weekly stake limit (bet sheet "money left" and submit_bet use the same rule)
+const { weeklyBudget, weeklyLimitInfo } = require('../../../src/lib/weeklyLimit.js');
+
+test('weeklyBudget: counts this week only, ignores rejected bets, default $50', () => {
+  // Competition starts Thu 4 Dec 2025; week 2 runs Wed 10 Dec 12pm → Wed 17 Dec 12pm Sydney.
+  const comp = { start_date: '2025-12-04', weeks: 4, weekly_limit_cents: 5000 };
+  const now = Date.parse('2025-12-12T01:00:00Z'); // Fri 12 Dec, week 2
+  const bets = [
+    { stakeCents: 2000, submittedAt: '2025-12-11T02:00:00Z' },               // week 2
+    { stakeCents: 1000, submittedAt: '2025-12-11T03:00:00Z', rejected: true }, // rejected
+    { stakeCents: 4000, submittedAt: '2025-12-09T02:00:00Z' },               // week 1
+  ];
+  const b = weeklyBudget(comp, bets, now);
+  assert.equal(b.week, 2);
+  assert.equal(b.limitCents, 5000);
+  assert.equal(b.usedCents, 2000);
+  assert.equal(b.leftCents, 3000);
+  assert.equal(weeklyBudget({ start_date: '2025-12-04' }, [], now).limitCents, 5000);
+});
+
+test('weeklyBudget: host-boosted limit applies in the final week only', () => {
+  const comp = { start_date: '2025-12-04', weeks: 2, weekly_limit_cents: 5000, final_week_limit_cents: 10000 };
+  const wk1 = weeklyLimitInfo(comp, Date.parse('2025-12-05T01:00:00Z'));
+  assert.equal(wk1.limitCents, 5000);
+  assert.equal(wk1.boosted, false);
+  const final = weeklyBudget(comp, [{ stakeCents: 7000, submittedAt: '2025-12-12T00:00:00Z' }], Date.parse('2025-12-12T01:00:00Z'));
+  assert.equal(final.boosted, true);
+  assert.equal(final.limitCents, 10000);
+  assert.equal(final.leftCents, 3000);
+  // Over-spending never shows a negative figure
+  assert.equal(weeklyBudget(comp, [{ stakeCents: 9000, submittedAt: '2025-12-04T00:00:00Z' }], Date.parse('2025-12-05T01:00:00Z')).leftCents, 0);
+});
