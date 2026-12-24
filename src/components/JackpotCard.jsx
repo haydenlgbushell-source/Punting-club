@@ -23,13 +23,13 @@ const JackpotCard = ({ comp, className = '', compact = false }) => {
         ? payouts.slice(0, 3).map((amt, i) => `${PLACE[i]} ${formatDollars(amt)}`).join(' · ')
         : 'Host confirms the split';
     return (
-      <Card className={`px-4 py-3 flex items-center gap-3 ${className}`}>
+      <Card className={`px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-1 ${className}`}>
         <div className="flex-shrink-0">
           <p className="text-[11px] uppercase tracking-wider font-bold text-slate-500 whitespace-nowrap">Season jackpot</p>
           <p className="font-display text-[28px] font-bold text-brand-800 tabular-nums leading-none mt-0.5">{formatDollars(jp.total)}</p>
         </div>
         <div className="ml-auto text-right min-w-0">
-          <p className="text-[13px] font-bold text-slate-900 tabular-nums min-[370px]:whitespace-nowrap">{places}</p>
+          <p className="text-[13px] font-bold text-slate-900 tabular-nums whitespace-nowrap">{places}</p>
           <p className="text-xs text-slate-500">{teamsLabel}</p>
         </div>
       </Card>
