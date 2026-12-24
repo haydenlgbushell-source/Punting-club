@@ -4,6 +4,7 @@ import { Page, PageHeader, Card, RankBadge, btn, useCountdown } from '../ui.jsx'
 import WeeklyRecapCard from '../WeeklyRecapCard.jsx';
 import { budgetHeadline } from '../BetBudget.jsx';
 import JackpotCard from '../JackpotCard.jsx';
+import { jackpotFor, formatDollars } from '../../lib/jackpot.js';
 import { whatsappUrl, remindMessage } from '../../lib/share.js';
 import { ladderStandings } from '../../lib/ladder.js';
 import { weekActivity, betLabel, timeAgo } from '../../lib/weekActivity.js';
@@ -206,83 +207,98 @@ const HomeView = ({
   }
 
 
+  // ── Logged-out home ────────────────────────────────────────────────────
+  const featuredWeek = featuredComp?.start_date ? calcCurrentWeek(featuredComp.start_date) : null;
+  const featuredJackpot = jackpotFor(featuredComp);
+  const featuredLeader = !isLoggedIn && featuredComp?.code === effectiveViewedCode ? enrichedLeaderboardTeams[0] : null;
   return (
     <>
-      <section className="relative pt-10 sm:pt-16 pb-12 px-4 sm:px-6 overflow-hidden">
-
-        <div className="max-w-5xl mx-auto text-center relative z-10">
-          <p className="text-brand-700 text-xs sm:text-sm font-bold tracking-wider uppercase mb-4">Your pub's weekly punting comp</p>
-
-          <h1 className="text-5xl sm:text-6xl lg:text-7xl font-bold mb-5 text-brand-950 leading-[1.02]">
-            Bet as a team.<br />Take turns.<br /><span className="text-brand-600">Win the jackpot.</span>
-          </h1>
-          <p className="text-base sm:text-lg text-slate-600 mb-8 max-w-xl mx-auto leading-relaxed">
-            Each week one mate places your team's multi. Winnings go on the ladder, and the top teams split the jackpot at season's end.
-          </p>
-
-          {/* Primary CTAs: most visitors arrive with a code from a mate */}
-          <div className="flex flex-col sm:flex-row gap-3 justify-center mb-4 max-w-md sm:max-w-none mx-auto">
-            <button onClick={() => { setSignupMode('join'); setShowSignupModal(true); }} className={`${btn.primary} !px-8 !py-3.5 !text-base`}>
-              Join with a team code <ArrowRight className="w-4 h-4" />
-            </button>
-            <button onClick={() => { setSignupMode('create'); setShowSignupModal(true); }} className={`${btn.ghost} !px-8 !py-3.5 !text-base`}>
-              Start a new team
-            </button>
+      <section className="bg-brand-950 text-white px-4 sm:px-6 pt-8 sm:pt-14 pb-10 sm:pb-14">
+        <div className="max-w-5xl mx-auto grid md:grid-cols-[minmax(0,1fr)_380px] gap-8 md:gap-12 items-center">
+          <div>
+            <p className="font-display text-[13px] sm:text-sm font-bold tracking-[0.14em] uppercase text-gold-500 mb-3">Your pub's weekly punting comp</p>
+            <h1 className="text-[44px] sm:text-6xl lg:text-7xl font-bold leading-[1.0] mb-4">
+              Bet as a team.<br />Take turns.<br /><span className="text-gold-500">Win the jackpot.</span>
+            </h1>
+            <p className="text-[15px] sm:text-lg text-brand-100 mb-7 max-w-xl leading-relaxed">
+              Each week one mate places the team's bet. Winnings build up on the ladder, and the top teams split the jackpot at season's end.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-3 max-w-md sm:max-w-none">
+              <button onClick={() => { setSignupMode('join'); setShowSignupModal(true); }} className={`${btn.primary} !px-8 !py-3.5 !text-base`}>
+                Join with a team code <ArrowRight className="w-4 h-4" />
+              </button>
+              <button onClick={() => { setSignupMode('create'); setShowSignupModal(true); }} className="inline-flex items-center justify-center gap-1.5 border border-white/25 hover:border-white/50 text-white font-semibold rounded-full px-8 py-3.5 text-base transition-colors">
+                Start a new team
+              </button>
+            </div>
           </div>
 
-          {/* Secondary CTAs */}
-          <div className="flex flex-row flex-wrap justify-center gap-2.5 mb-10">
-            <button
-              onClick={openRequestComp}
-              className="text-slate-600 hover:text-brand-800 px-3 py-2 text-sm font-semibold flex items-center justify-center gap-2 underline-offset-4 hover:underline"
-            >
-              <Building2 className="w-3.5 h-3.5 flex-shrink-0" /> Run a competition at your pub/club
-            </button>
-            <a
-              href="https://wa.me/61419163012"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-slate-600 hover:text-brand-800 px-3 py-2 text-sm font-semibold flex items-center justify-center gap-2 underline-offset-4 hover:underline"
-            >
-              <MessageCircle className="w-3.5 h-3.5 flex-shrink-0" />
-              Message us on WhatsApp
-            </a>
-          </div>
-
+          {/* What's on right now */}
           {featuredComp && (
-            <div className="max-w-xl mx-auto mb-10 text-left">
-              <JackpotCard comp={featuredComp} />
+            <div className="bg-white text-slate-900 rounded-2xl p-5 shadow-xl shadow-black/20">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold rounded-full px-2.5 py-1 bg-brand-50 text-brand-800"><span className="w-1.5 h-1.5 rounded-full bg-green-600" aria-hidden="true" />Live now</span>
+                {featuredWeek && featuredComp.weeks && <span className="ml-auto text-xs text-slate-500">Week {Math.min(featuredWeek, featuredComp.weeks)} of {featuredComp.weeks}</span>}
+              </div>
+              <p className="font-bold text-lg mt-2.5 leading-snug">{featuredComp.name}</p>
+              <p className="text-sm text-slate-500">{[featuredComp.team_count ? `${featuredComp.team_count} team${featuredComp.team_count === 1 ? '' : 's'}` : null, 'bets close Wednesday midday'].filter(Boolean).join(' · ')}</p>
+              <div className="flex items-end gap-3 mt-4">
+                {featuredJackpot && (
+                  <div>
+                    <p className="text-[11px] uppercase tracking-wider font-bold text-slate-500">Season jackpot</p>
+                    <p className="font-display text-4xl font-bold text-brand-800 tabular-nums leading-none mt-1">{formatDollars(featuredJackpot.total)}</p>
+                  </div>
+                )}
+                {featuredLeader && (
+                  <div className="ml-auto text-right min-w-0">
+                    <p className="text-[11px] uppercase tracking-wider font-bold text-slate-500">Leading</p>
+                    <p className="font-bold text-sm truncate">{featuredLeader.team}</p>
+                    <p className="text-xs text-slate-500 tabular-nums">{featuredLeader.total}</p>
+                  </div>
+                )}
+              </div>
+              <button onClick={() => navigateTo('leaderboard')} className="mt-4 w-full text-sm font-semibold text-brand-700 hover:text-brand-900 inline-flex items-center justify-center gap-1 border-t border-gray-100 pt-3">See the ladder <ArrowRight className="w-3.5 h-3.5" /></button>
             </div>
           )}
+        </div>
+      </section>
 
-          {/* How it works, in three steps */}
-          <ol className="grid sm:grid-cols-3 gap-3 max-w-3xl mx-auto text-left">
+      <section className="px-4 sm:px-6 py-10">
+        <div className="max-w-5xl mx-auto">
+          <p className="text-[11px] uppercase tracking-wider font-bold text-slate-500 mb-3">How it works</p>
+          <ol className="bg-white border border-gray-200 rounded-2xl divide-y sm:divide-y-0 sm:divide-x divide-gray-100 sm:grid sm:grid-cols-3">
             {[
-              ['Join or start a team', 'Sign up with your mates at the pub. The captain approves each member.'],
-              ['Take turns betting', 'Each week one member uploads the team’s multi. The app reads the slip and tracks every leg.'],
+              ['Join or start a team', 'Sign up with your mates. The captain approves each member.'],
+              ['Take turns betting', 'Snap your bet slip. The app reads it and tracks every leg.'],
               ['Climb the ladder', 'Winnings add up all season. The top teams split the jackpot.'],
             ].map(([t, d], i) => (
-              <li key={t} className="bg-white border border-gray-200 rounded-2xl p-4 flex gap-3 sm:block">
-                <span className="w-8 h-8 rounded-full bg-gold-500 text-brand-950 font-extrabold text-sm flex items-center justify-center flex-shrink-0 sm:mb-3">{i + 1}</span>
+              <li key={t} className="p-4 sm:p-5 flex gap-3">
+                <span className="w-7 h-7 rounded-full bg-gold-500 text-brand-950 font-extrabold text-sm flex items-center justify-center flex-shrink-0">{i + 1}</span>
                 <span className="block">
                   <span className="block font-bold text-sm text-slate-900">{t}</span>
-                  <span className="block text-slate-600 text-xs leading-relaxed mt-1">{d}</span>
+                  <span className="block text-slate-600 text-xs leading-relaxed mt-0.5">{d}</span>
                 </span>
               </li>
             ))}
           </ol>
+
+          <div className="flex flex-wrap justify-center gap-x-6 gap-y-1 mt-5">
+            <button onClick={openRequestComp} className="text-brand-700 hover:text-brand-900 py-2 text-sm font-semibold inline-flex items-center gap-2">
+              <Building2 className="w-3.5 h-3.5 flex-shrink-0" /> Run a comp at your pub or club
+            </button>
+            <a href="https://wa.me/61419163012" target="_blank" rel="noopener noreferrer" className="text-brand-700 hover:text-brand-900 py-2 text-sm font-semibold inline-flex items-center gap-2">
+              <MessageCircle className="w-3.5 h-3.5 flex-shrink-0" /> Message us on WhatsApp
+            </a>
+          </div>
+
+          {featuredComp && (
+            <div className="mt-8">
+              <h2 className="text-2xl font-bold text-slate-900 mb-3">Latest match report</h2>
+              <WeeklyRecapCard key={featuredComp.id} competitionId={featuredComp.id} />
+            </div>
+          )}
         </div>
       </section>
-
-      {featuredComp && (
-        <section className="pb-8 px-4 sm:px-6">
-          <div className="max-w-5xl mx-auto">
-            <h2 className="text-2xl font-bold text-slate-900 mb-3">Latest match report</h2>
-            <WeeklyRecapCard key={featuredComp.id} competitionId={featuredComp.id} />
-          </div>
-        </section>
-      )}
-
     </>
   );
 };
