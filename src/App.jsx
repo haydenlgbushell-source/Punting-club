@@ -1748,14 +1748,19 @@ export default function PuntingClub() {
 
             {/* Desktop Nav Links */}
             <div className="hidden md:flex items-center gap-0.5 mx-4">
-              {[
-                ['home',        'Home',        <Home className="w-3.5 h-3.5" />],
-                ['competition', 'Rules',       <BookOpen className="w-3.5 h-3.5" />],
-                ['leaderboard', 'Ladder',      <Trophy className="w-3.5 h-3.5" />],
-                ['weekly',      'Results',     <BarChart3 className="w-3.5 h-3.5" />],
-                ['team',        'My Team',     <Users className="w-3.5 h-3.5" />],
-                ['faq',         'FAQ',         <HelpCircle className="w-3.5 h-3.5" />],
-              ].map(([key, label, icon]) => (
+              {/* Logged in: the four main screens (Rules and FAQ are in the account menu). */}
+              {(isLoggedIn ? [
+                ['home',        'Home'],
+                ['leaderboard', 'Ladder'],
+                ['weekly',      'Results'],
+                ['team',        'My team'],
+              ] : [
+                ['home',        'Home'],
+                ['leaderboard', 'Ladder'],
+                ['weekly',      'Results'],
+                ['competition', 'Rules'],
+                ['faq',         'FAQ'],
+              ]).map(([key, label]) => (
                 <button
                   key={key}
                   onClick={() => navigateTo(key)}
@@ -1772,15 +1777,11 @@ export default function PuntingClub() {
                   )}
                 </button>
               ))}
-              {/* Admin nav — discreet entry point */}
-              {isAdminLoggedIn ? (
+              {/* Admin: shown here once signed in as admin; the sign-in link is in the footer */}
+              {isAdminLoggedIn && (
                 <button onClick={() => setShowAdminPanel(p => !p)} className={`relative px-3.5 py-2 rounded-lg text-sm font-medium transition-all duration-200 flex items-center gap-1.5 border ${showAdminPanel ? 'text-red-400 bg-red-500/10 border-red-500/20' : 'text-red-500/50 hover:text-red-400 hover:bg-red-500/5 border-transparent'}`}>
                   <Shield className="w-3.5 h-3.5" />Admin
                   {unreadNotifs > 0 && <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 rounded-full text-white text-[10px] flex items-center justify-center font-bold">{unreadNotifs}</span>}
-                </button>
-              ) : (
-                <button onClick={() => setShowAdminLogin(true)} className="p-2 rounded-lg text-white/30 hover:text-white/70 transition-colors" title="Admin login" aria-label="Admin login">
-                  <Lock className="w-3 h-3" />
                 </button>
               )}
             </div>
@@ -1793,12 +1794,9 @@ export default function PuntingClub() {
                   <div className="relative mr-1">
                     <div
                       onClick={() => allUserTeams.length > 1 ? setShowTeamSwitcher(p => !p) : handleOpenProfile()}
-                      className="flex items-center gap-2.5 pl-1.5 pr-2.5 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] cursor-pointer transition-colors"
+                      className="flex items-center gap-2.5 pl-3.5 pr-3 py-1.5 rounded-xl border border-white/15 hover:border-white/30 cursor-pointer transition-colors"
                       title={allUserTeams.length > 1 ? 'Switch team' : 'Edit profile'}
                     >
-                      <div className="w-7 h-7 rounded-full bg-gold-500 flex items-center justify-center text-brand-950 text-[11px] font-black flex-shrink-0">
-                        {currentUser?.firstName?.[0]?.toUpperCase() || '?'}
-                      </div>
                       <div className="leading-tight min-w-0 max-w-[140px]">
                         <p className="text-white text-xs font-semibold leading-tight flex items-center gap-1 truncate">
                           {myTeamName || currentUser?.teamName}
@@ -1841,21 +1839,13 @@ export default function PuntingClub() {
                       </>
                     )}
                   </div>
-                  {viewedRole === 'captain' && (
                   <button
-                    onClick={() => { setCreateTeamForm({ teamName: currentUser?.teamName || '', competitionCode: '', buyInMode: 'split' }); setCreateTeamError(null); setJoinTeamCode(''); setJoinTeamError(null); setJoinTeamSuccess(null); setTeamModalTab('create'); setPrivateCompLookup(null); setPrivateCompLookupError(null); setShowCreateTeamModal(true); }}
-                    className="text-white/80 hover:text-white border border-white/20 hover:border-white/40 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap"
+                    onClick={() => setShowAccountSheet(true)}
+                    aria-label="Your account"
+                    title="Your account"
+                    className="w-9 h-9 rounded-full bg-gold-500 hover:bg-gold-400 flex items-center justify-center text-brand-950 text-sm font-black flex-shrink-0 transition-colors"
                   >
-                    + Competition
-                  </button>
-                  )}
-                  <button
-                    onClick={handleLogout}
-                    title="Logout"
-                    aria-label="Logout"
-                    className="flex items-center gap-1.5 text-white/50 hover:text-white p-2 rounded-full hover:bg-white/10 transition-colors flex-shrink-0"
-                  >
-                    <LogOut className="w-4 h-4" />
+                    {currentUser?.firstName?.[0]?.toUpperCase() || '?'}
                   </button>
                 </>
               ) : (
@@ -3225,7 +3215,10 @@ export default function PuntingClub() {
             <a href="https://www.gamblinghelponline.org.au" target="_blank" rel="noopener noreferrer" className="underline">gamblinghelponline.org.au</a>.
             Self-exclude from all licensed betting providers at <a href="https://www.betstop.gov.au" target="_blank" rel="noopener noreferrer" className="underline">BetStop</a>.
           </p>
-          <p>© {new Date().getFullYear()} Punting Club</p>
+          <p className="flex items-center gap-3">
+            <span>© {new Date().getFullYear()} Punting Club</span>
+            {!isAdminLoggedIn && <button onClick={() => setShowAdminLogin(true)} className="text-slate-400 hover:text-slate-600">Admin</button>}
+          </p>
         </div>
       </footer>
 
