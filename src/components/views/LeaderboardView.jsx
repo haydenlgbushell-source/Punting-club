@@ -1,8 +1,8 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { betStatus } from '../../lib/betMath.js';
-import { formatCutoff } from '../../lib/auTime.js';
-import { Trophy, Users, ChevronLeft, Clock, Crown, ChevronDown, Star } from 'lucide-react';
-import { ladderStandings, betOfTheWeek } from '../../lib/ladder.js';
+import { formatAuDateTime } from '../../lib/auTime.js';
+import { Trophy, Users, Crown, ChevronDown, Star } from 'lucide-react';
+import { ladderStandings, betOfTheWeek, teamForm, hasBetIn } from '../../lib/ladder.js';
 import Badge from '../Badge.jsx';
 import LegDot from '../LegDot.jsx';
 import BetSlipCard from '../BetSlipCard.jsx';
@@ -10,7 +10,7 @@ import JackpotCard from '../JackpotCard.jsx';
 import { PAYOUT_SPLITS } from '../../lib/jackpot.js';
 import SwitcherDropdown from '../SwitcherDropdown.jsx';
 import { useApp } from '../../context/AppContext.jsx';
-import { Page, PageHeader, BackButton, Card, Countdown, RankBadge, btn } from '../ui.jsx';
+import { Page, PageHeader, Card, RankBadge, useCountdown } from '../ui.jsx';
 
 const parseCurrency = (s) => {
   if (typeof s === 'number') return s;
@@ -33,16 +33,14 @@ const SkeletonRow = () => (
 
 const LeaderboardView = () => {
   const {
-    isLoggedIn, navHistory, goBack,
+    isLoggedIn,
     activeCompetitions, effectiveViewedCode, switchViewedCompetition,
     teamsInViewedComp, viewedMyTeam, switchViewedTeam,
     enrichedLeaderboardTeams, myTeamName, currentWeekNum,
     nextWedCutoff, lastChecked, resultLog,
-    setShowBetAnalyzer,
     calcCurrentWeek,
   } = useApp();
 
-  const [leaderboardView, setLeaderboardView] = useState('current');
   const [selectedTeamIdx, setSelectedTeamIdx] = useState(null);
   // Show shimmer rows until the first data arrives (or a short grace period lapses).
   const [showSkeleton, setShowSkeleton] = useState(enrichedLeaderboardTeams.length === 0);
@@ -74,6 +72,26 @@ const LeaderboardView = () => {
     </span>
   ));
 
+  // Recent form as small dots; colour and a title carry the result.
+  const FORM_DOT = { won: 'bg-green-600', lost: 'bg-red-500', void: 'bg-slate-400', pending: 'bg-slate-300', none: 'bg-white border border-slate-300' };
+  const FORM_WORD = { won: 'won', lost: 'lost', void: 'void', pending: 'still running', none: 'no bet' };
+  const Form = ({ team }) => {
+    const form = teamForm(team, currentWeekNo);
+    if (!form.length) return null;
+    return (
+      <span className="inline-flex items-center gap-[3px]" aria-label={`Form: ${form.map(f => `week ${f.week} ${FORM_WORD[f.status]}`).join(', ')}`}>
+        {form.map(f => <span key={f.week} title={`Week ${f.week}: ${FORM_WORD[f.status]}`} className={`w-2 h-2 rounded-full ${FORM_DOT[f.status]}`} />)}
+      </span>
+    );
+  };
+  // This week: the result once settled, otherwise whether the bet is in.
+  const WeekTag = ({ team, weekBet, status }) => {
+    if (weekBet && ['won', 'lost', 'void'].includes(status)) return <Badge status={status} />;
+    return hasBetIn(team, currentWeekNo)
+      ? <span className="text-[11px] font-bold rounded-full px-2 py-0.5 bg-brand-50 text-brand-800 whitespace-nowrap">✓ Bet in</span>
+      : <span className="text-[11px] font-bold rounded-full px-2 py-0.5 bg-gray-100 text-slate-500 whitespace-nowrap">{closesIn ? 'Waiting' : 'No bet'}</span>;
+  };
+
   const getComputedStatus = (weekBet) => betStatus(weekBet?.legs, weekBet?.overallStatus);
 
   const getRowBg = (isMe) => (isMe ? 'bg-[#FBF6E6]' : 'bg-white');
@@ -86,16 +104,19 @@ const LeaderboardView = () => {
     const total = comp?.weeks || '—';
     return `Week ${wk} of ${total}`;
   })();
-  const cutoffLabel = formatCutoff(nextWedCutoff);
+  const closesIn = useCountdown(nextWedCutoff);
+  const teamsIn = enrichedLeaderboardTeams.filter(t => hasBetIn(t, currentWeekNo)).length;
+  const subtitle = [
+    closesIn ? `Bets close ${formatAuDateTime(nextWedCutoff)}` : 'Bets closed for this week',
+    enrichedLeaderboardTeams.length ? `${teamsIn} of ${enrichedLeaderboardTeams.length} teams in` : null,
+  ].filter(Boolean).join(' · ');
 
   return (
     <Page>
-        {navHistory.length > 0 && <BackButton onClick={goBack} />}
-
         <PageHeader
+          eyebrow={[comp?.name, weekLabel].filter(Boolean).join(' · ')}
           title="Ladder"
-          subtitle={<span className="flex items-center gap-x-1.5 gap-y-0.5 flex-wrap">{weekLabel} · <Countdown to={nextWedCutoff} /> <span className="text-slate-400">({cutoffLabel})</span></span>}
-          actions={isLoggedIn && <button onClick={() => setShowBetAnalyzer(true)} className={btn.primary}>Submit bet</button>}
+          subtitle={subtitle}
         />
         {lastChecked && (
           <p className="text-slate-400 text-xs -mt-4 mb-4" title={resultLog.slice(0, 3).map(l => `${l.time} — ${l.message}`).join('\n')}>
@@ -127,7 +148,7 @@ const LeaderboardView = () => {
           />
         )}
 
-        <JackpotCard comp={comp} className="mb-4" />
+        <JackpotCard comp={comp} compact className="mb-4" />
 
         {bestBet && (
           <div className="bg-brand-900 text-white rounded-2xl p-4 mb-4 flex items-center gap-3">
@@ -141,13 +162,6 @@ const LeaderboardView = () => {
           </div>
         )}
 
-        {/* View toggle */}
-        <div className="inline-flex p-1 mb-4 bg-white border border-gray-200 rounded-full">
-          {[['current', 'This week'], ['season', 'Season']].map(([v, l]) => (
-            <button key={v} onClick={() => setLeaderboardView(v)} className={`px-4 py-1.5 rounded-full text-sm font-semibold transition-colors ${leaderboardView === v ? 'bg-brand-900 text-white' : 'text-slate-500 hover:text-slate-800'}`}>{l}</button>
-          ))}
-        </div>
-
         {/* ── DESKTOP COLUMN HEADERS (hidden on mobile) ── */}
         <Card className="overflow-hidden">
         <div className="hidden md:grid grid-cols-12 gap-2 px-4 py-2.5 border-b border-gray-100 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
@@ -155,9 +169,8 @@ const LeaderboardView = () => {
           <div className="col-span-3">Team</div>
           <div className="col-span-1 text-right">Total</div>
           <div className="col-span-1 text-right">Behind</div>
-          <div className="col-span-6 pl-3 border-l border-gray-200">
-            {leaderboardView === 'current' ? "This Week's Bet" : 'Week History'}
-          </div>
+          <div className="col-span-2 pl-3 border-l border-gray-200">Form</div>
+          <div className="col-span-4">This week</div>
         </div>
 
         {/* ── TEAM ROWS ── */}
@@ -234,10 +247,9 @@ const LeaderboardView = () => {
                     ) : (
                       <span className="text-green-700 text-xs font-bold">{levelLabel === '—' ? 'Leader' : levelLabel}</span>
                     )}
-                    <span className="text-slate-300 text-xs" aria-hidden="true">·</span>
-                    <span className="text-slate-500 text-xs">{team.members} members</span>
+                    <span className="ml-1"><Form team={team} /></span>
                     <div className="ml-auto flex items-center gap-1.5">
-                      {weekBet && <Badge status={computedStatus} />}
+                      <WeekTag team={team} weekBet={weekBet} status={computedStatus} />
                       <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                     </div>
                   </div>
@@ -259,7 +271,7 @@ const LeaderboardView = () => {
                       {team.team}
                       {isMe && <span className="text-[10px] font-bold uppercase bg-gold-500 text-brand-950 rounded-full px-1.5 py-0.5 flex-shrink-0">You</span>}
                     </div>
-                    <div className="text-slate-500 text-xs flex items-center gap-1.5"><Move move={st.move} />{team.members} members</div>
+                    {st.move !== 0 && <div className="text-xs"><Move move={st.move} /></div>}
                   </div>
                   <div className="col-span-1 text-right">
                     <div className="font-display font-bold text-slate-900 text-lg tabular-nums">{team.total}</div>
@@ -270,55 +282,30 @@ const LeaderboardView = () => {
                       : <span className="text-green-700 text-xs font-bold">{levelLabel}</span>
                     }
                   </div>
-                  <div className="col-span-6 pl-3 border-l border-gray-200">
-                    {leaderboardView === 'current' ? (
-                      weekBet ? (
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <Badge status={computedStatus} />
-                          <span className="text-slate-900 text-xs font-semibold">{weekBet.type}</span>
-                          <span className="text-slate-500 text-xs">·</span>
-                          <span className="text-green-600 text-xs font-semibold">{weekBet.stake}</span>
-                          <span className="text-slate-500 text-xs">/</span>
-                          <span className="text-green-600 text-xs font-bold">{(['won','void'].includes(computedStatus) && weekBet.actualReturn) || weekBet.estimatedReturn || weekBet.return || 'N/A'}</span>
-                          {weekBet.legs?.length > 0 && (
-                            <div className="flex gap-1 flex-wrap">
-                              {weekBet.legs.map((leg, li) => <LegDot key={li} leg={leg} />)}
-                            </div>
-                          )}
-                        </div>
-                      ) : <span className="text-slate-500 text-xs italic">No bet submitted</span>
-                    ) : (
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        {team.weekHistory?.length > 0 ? team.weekHistory.map((result, wi) => {
-                          const cls = result === 'W' ? 'bg-green-100 border-green-400 text-green-700' : result === 'L' ? 'bg-red-100 border-red-400 text-red-700' : result === 'P' ? 'bg-brand-100 border-brand-400 text-brand-700' : 'bg-gray-100 border-gray-300 text-slate-400';
-                          return <div key={wi} title={`Week ${wi + 1}`} className={`w-7 h-7 rounded-md border flex items-center justify-center text-xs font-bold ${cls}`}>{result || '–'}</div>;
-                        }) : <span className="text-slate-500 text-xs italic">No history yet</span>}
+                  <div className="col-span-2 pl-3 border-l border-gray-200"><Form team={team} /></div>
+                  <div className="col-span-4">
+                    {weekBet ? (
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <WeekTag team={team} weekBet={weekBet} status={computedStatus} />
+                        <span className="text-slate-700 text-xs font-semibold">{weekBet.legs?.length > 1 ? `${weekBet.legs.length}-leg multi` : (weekBet.type || 'Bet')} · {weekBet.stake}</span>
+                        {weekBet.legs?.length > 0 && (
+                          <div className="flex gap-1 flex-wrap">
+                            {weekBet.legs.map((leg, li) => <LegDot key={li} leg={leg} />)}
+                          </div>
+                        )}
                       </div>
-                    )}
+                    ) : <WeekTag team={team} weekBet={null} status={null} />}
                   </div>
                 </div>
 
                 {/* ── EXPANDED DETAIL (shared mobile + desktop) ── */}
                 {isOpen && (
                   <div className="border-t border-gray-100 bg-gray-50 px-4 py-3">
-                    {/* Week-by-week breakdown (mobile: always show; desktop: show in current view) */}
-                    {leaderboardView === 'current' && team.weekHistory?.length > 0 && (
-                      <div className="mb-3 pb-3 border-b border-gray-200">
-                        <p className="text-slate-500 text-xs uppercase tracking-wider mb-2">Week History</p>
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          {team.weekHistory.map((result, wi) => {
-                            const cls = result === 'W' ? 'bg-green-100 border-green-400 text-green-700' : result === 'L' ? 'bg-red-100 border-red-400 text-red-700' : result === 'P' ? 'bg-brand-100 border-brand-400 text-brand-700' : 'bg-gray-100 border-gray-300 text-slate-400';
-                            return <div key={wi} title={`Week ${wi + 1}`} className={`w-7 h-7 rounded-md border flex items-center justify-center text-xs font-bold ${cls}`}>{result || '–'}</div>;
-                          })}
-                        </div>
-                      </div>
-                    )}
-
                     {/* All bets grid for mobile season view */}
-                    {leaderboardView === 'season' && team.bets?.length > 0 && (
-                      <div className="mb-3 pb-3 border-b border-gray-200 md:hidden">
-                        <p className="text-slate-500 text-xs uppercase tracking-wider mb-2">Bet History</p>
-                        <div className="grid grid-cols-2 gap-2">
+                    {team.bets?.length > 0 && (
+                      <div className="mb-3 pb-3 border-b border-gray-200">
+                        <p className="text-slate-500 text-xs uppercase tracking-wider mb-2">Every bet this season</p>
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
                           {team.bets.map((bet, bi) => {
                             const st = getComputedStatus(bet);
                             return (
@@ -363,6 +350,15 @@ const LeaderboardView = () => {
           })}
         </div>
         </Card>
+        {enrichedLeaderboardTeams.length > 0 && currentWeekNo > 1 && (
+          <p className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-slate-500 mt-3" aria-hidden="true">
+            <span className="font-semibold">Form, oldest first:</span>
+            {['won', 'lost', 'pending', 'none'].map(k => (
+              <span key={k} className="inline-flex items-center gap-1"><span className={`w-2 h-2 rounded-full ${FORM_DOT[k]}`} />{FORM_WORD[k]}</span>
+            ))}
+            <span>· Tap a team to see every bet</span>
+          </p>
+        )}
     </Page>
   );
 };

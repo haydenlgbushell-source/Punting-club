@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ladderStandings, betOfTheWeek } from './ladder.js';
+import { ladderStandings, betOfTheWeek, teamForm, hasBetIn } from './ladder.js';
 
 const team = (id, total, bets = []) => ({ id, total, bets });
 const bet = (weekNumber, actualReturn, overallStatus = 'won', stake = '$50.00') => ({ weekNumber, actualReturn, overallStatus, stake });
@@ -36,4 +36,17 @@ test('bet of the week is the biggest profit that week', () => {
   assert.equal(best.team.id, 'b');
   assert.equal(best.profitCents, 42000);
   assert.equal(betOfTheWeek([team('a', '$0', [bet(7, '$0.00', 'lost')])], 7), null);
+});
+
+test('form lists finished weeks with the result of that week', () => {
+  const team = { bets: [
+    { weekNumber: 1, legs: [{ status: 'won' }] },
+    { weekNumber: 2, legs: [{ status: 'won' }, { status: 'lost' }] },
+    { weekNumber: 4, legs: [{ status: 'pending' }] },
+    { weekNumber: 5, rejected: true, legs: [{ status: 'won' }] },
+  ] };
+  assert.deepEqual(teamForm(team, 6).map(f => f.status), ['won', 'lost', 'none', 'pending', 'none']);
+  assert.deepEqual(teamForm(team, 6, 2).map(f => f.week), [4, 5]);
+  assert.equal(hasBetIn(team, 4), true);
+  assert.equal(hasBetIn(team, 5), false);
 });
