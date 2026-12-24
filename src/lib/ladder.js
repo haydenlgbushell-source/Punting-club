@@ -48,3 +48,33 @@ export function betOfTheWeek(teams, week) {
   }));
   return best;
 }
+
+// Recent form: one entry per finished week (oldest first, at most `max`),
+// from the team's first live bet that week. status is won | lost | void |
+// pending | in_progress, or 'none' when the team didn't bet.
+export function teamForm(team, currentWeek, max = 6) {
+  const out = [];
+  for (let w = Math.max(1, currentWeek - max); w < currentWeek; w++) {
+    const bets = (team.bets || []).filter(b => b.weekNumber === w && !b.rejected);
+    if (!bets.length) { out.push({ week: w, status: 'none' }); continue; }
+    const statuses = bets.map(b => betStatusOf(b));
+    // A week with any winning bet counts as won; otherwise lost beats void; any open bet keeps it open.
+    const status = statuses.includes('won') ? 'won'
+      : statuses.some(s => s === 'pending' || s === 'in_progress') ? 'pending'
+      : statuses.includes('lost') ? 'lost' : 'void';
+    out.push({ week: w, status });
+  }
+  return out;
+}
+
+const betStatusOf = (b) => {
+  const legs = b.legs || [];
+  if (!legs.length) return b.overallStatus || 'pending';
+  if (legs.some(l => l.status === 'lost')) return 'lost';
+  if (legs.some(l => l.status !== 'won' && l.status !== 'void')) return 'pending';
+  if (legs.every(l => l.status === 'void')) return 'void';
+  return 'won';
+};
+
+// True when the team has a live (not rejected) bet in this week.
+export const hasBetIn = (team, week) => (team.bets || []).some(b => b.weekNumber === week && !b.rejected);
