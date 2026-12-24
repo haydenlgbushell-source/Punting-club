@@ -9,11 +9,32 @@ const PLACE = ['1st', '2nd', '3rd'];
 
 // Places come from the competition's stored payout split; until the host sets
 // one, the card says the host will confirm it.
-const JackpotCard = ({ comp, className = '' }) => {
+const JackpotCard = ({ comp, className = '', compact = false }) => {
   const jp = jackpotFor(comp);
   const payouts = payoutsFor(comp);
   if (!jp) return null;
   const teamsLabel = `${jp.teams} team${jp.teams === 1 ? '' : 's'} × ${formatDollars(jp.buyIn)} buy-in`;
+
+  // One slim row, for screens where the jackpot is context rather than the point.
+  if (compact) {
+    const places = payouts?.length === 1
+      ? 'Winner takes all'
+      : payouts?.length
+        ? payouts.slice(0, 3).map((amt, i) => `${PLACE[i]} ${formatDollars(amt)}`).join(' · ')
+        : 'Host confirms the split';
+    return (
+      <Card className={`px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-1 ${className}`}>
+        <div className="flex-shrink-0">
+          <p className="text-[11px] uppercase tracking-wider font-bold text-slate-500 whitespace-nowrap">Season jackpot</p>
+          <p className="font-display text-[28px] font-bold text-brand-800 tabular-nums leading-none mt-0.5">{formatDollars(jp.total)}</p>
+        </div>
+        <div className="ml-auto text-right min-w-0">
+          <p className="text-[13px] font-bold text-slate-900 tabular-nums whitespace-nowrap">{places}</p>
+          <p className="text-xs text-slate-500">{teamsLabel}</p>
+        </div>
+      </Card>
+    );
+  }
 
   return (
     <Card className={`p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-4 ${className}`}>
@@ -21,8 +42,8 @@ const JackpotCard = ({ comp, className = '' }) => {
         <div className="w-11 h-11 rounded-full bg-gold-500/15 text-gold-600 flex items-center justify-center flex-shrink-0">
           <Trophy className="w-5 h-5" />
         </div>
-        <div className="min-w-0">
-          <p className="text-[11px] uppercase tracking-wider font-bold text-slate-500">Season jackpot</p>
+        <div className="flex-shrink-0">
+          <p className="text-[11px] uppercase tracking-wider font-bold text-slate-500 whitespace-nowrap">Season jackpot</p>
           <p className="font-display text-3xl font-bold text-slate-900 tabular-nums leading-tight">{formatDollars(jp.total)}</p>
           <p className="text-xs text-slate-500">{teamsLabel}</p>
         </div>
