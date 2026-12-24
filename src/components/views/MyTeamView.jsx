@@ -4,9 +4,11 @@ import { CheckCircle, AlertCircle, AlertTriangle, Clock, Users, Edit3, Share2, U
 import { whatsappUrl, remindMessage } from '../../lib/share.js';
 import BetSlipCard from '../BetSlipCard.jsx';
 import PermissionBadge from '../PermissionBadge.jsx';
-import SwitcherDropdown from '../SwitcherDropdown.jsx';
+import TeamSwitcher from '../TeamSwitcher.jsx';
 import { useApp } from '../../context/AppContext.jsx';
-import { formatAuDate } from '../../lib/auTime.js';
+import { formatAuDate, formatAuDateTime } from '../../lib/auTime.js';
+import { upcomingTurns, firstName, joinNames, ordinal } from '../../lib/bettingOrder.js';
+import { useCountdown } from '../ui.jsx';
 import { budgetHeadline } from '../BetBudget.jsx';
 
 const MyTeamView = ({
@@ -20,7 +22,7 @@ const MyTeamView = ({
     activeCompetitions, effectiveViewedCode, switchViewedCompetition,
     teamsInViewedComp, viewedMyTeam, switchViewedTeam, userCompetitions,
     teamMembers, myTeamName, myTeamData, myBetBudget, allDepositsConfirmed,
-    currentWeekNum, currentBettor, currentWeekBettorIdx,
+    currentWeekNum, currentWeekBettorIdx, nextWedCutoff,
     setShowBetAnalyzer, setShowLoginModal,
     approveMember, rejectMember, toggleDepositPaid, updateMemberRole,
     unfinaliseTeam, shareBet,
@@ -33,6 +35,26 @@ const MyTeamView = ({
   // the member list, the member count and the deposit maths.
   const activeMembers = teamMembers.filter(m => m.role !== 'pending');
   const thisWeekBets = (myTeamData?.bets || []).filter(b => b.weekNumber === currentWeekNum + 1);
+  const closesIn = useCountdown(nextWedCutoff);
+  const compName = activeCompetitions.find(c => c.code === effectiveViewedCode)?.name || effectiveViewedCode || '';
+
+  // This week's turn and the rest of the order, from real bets.
+  const turns = upcomingTurns(bettingOrder, currentWeekBettorIdx, nextWedCutoff, thisWeekBets.length > 0);
+  const bettor = turns[0] || null;
+  const bettorMember = bettor ? teamMembers.find(m => m.user_id === bettor.user_id) : null;
+  const bettorIsMe = !!bettor && bettor.user_id === currentUser?.id;
+  const betIn = thisWeekBets.length > 0;
+  const limitUsed = myBetBudget && myBetBudget.leftCents <= 0;
+  const remindHref = bettor && !bettorIsMe && !betIn && closesIn
+    ? whatsappUrl(remindMessage({ name: bettor.name, teamName: myTeamName, url: `${window.location.origin}/?nav=team` }), bettorMember?.users?.phone)
+    : null;
+  const shortDate = (d) => (d ? formatAuDate(d) : '');
+
+  // Deposits: who still owes, in plain words.
+  const showMoney = teamFinalised && depositPerMember;
+  const unpaidMembers = activeMembers.filter(m => !m.depositPaid);
+  const iOwe = unpaidMembers.some(m => m.user_id === currentUser?.id);
+  const othersOwing = unpaidMembers.filter(m => m.user_id !== currentUser?.id);
 
   return (
     <section className="pt-8 sm:pt-10 pb-16 px-4 sm:px-6">
@@ -48,68 +70,40 @@ const MyTeamView = ({
           </div>
         )}
 
-        {/* Competition & Team dropdowns */}
-        {isLoggedIn && (userCompetitions.length > 1 || teamsInViewedComp.length > 1) && (
-          <div className="flex flex-col sm:flex-row gap-2 mb-5">
-            {userCompetitions.length > 1 && (
-              <SwitcherDropdown
-                label="Competition"
-                items={userCompetitions}
-                selectedValue={effectiveViewedCode}
-                onSelect={switchViewedCompetition}
-              />
-            )}
-            {teamsInViewedComp.length > 1 && (
-              <SwitcherDropdown
-                label="Team"
-                items={teamsInViewedComp}
-                selectedValue={viewedMyTeam?.id}
-                onSelect={switchViewedTeam}
-                valueKey="id"
-                labelKey="team_name"
-              />
-            )}
-          </div>
+        {/* Competition and team, one line: tap to switch */}
+        {isLoggedIn && compName && (
+          <TeamSwitcher
+            competitions={userCompetitions}
+            selectedCode={effectiveViewedCode}
+            onSelectCompetition={switchViewedCompetition}
+            teams={teamsInViewedComp}
+            selectedTeamId={viewedMyTeam?.id}
+            onSelectTeam={switchViewedTeam}
+            compName={compName}
+            teamName={myTeamName}
+          />
         )}
 
         {/* Team header */}
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between mb-6 gap-4">
+        <div className="flex items-end justify-between mb-4 gap-3">
           <div className="min-w-0">
-            <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 leading-tight mb-1.5 truncate">{myTeamName}</h1>
-            <div className="flex items-center gap-2 flex-wrap text-sm">
+            <h1 className="font-display text-4xl sm:text-5xl font-extrabold text-slate-900 leading-[1.15] pb-0.5 truncate">{myTeamName}</h1>
+            <div className="flex items-center gap-2 text-sm text-slate-500 mt-0.5">
+              <span>{activeMembers.length} member{activeMembers.length === 1 ? '' : 's'}</span>
+              <span aria-hidden="true">·</span>
               <PermissionBadge role={viewedRole} />
-              {myTeamData?.rank && <span className="text-slate-500">#{myTeamData.rank} on leaderboard</span>}
-              {effectiveViewedCode && userCompetitions.length <= 1 && (
-                <span className="text-xs bg-brand-500/10 border border-brand-500/20 text-brand-600 px-2 py-0.5 rounded-full">{activeCompetitions.find(c => c.code === effectiveViewedCode)?.name || effectiveViewedCode}</span>
-              )}
             </div>
-            {!allDepositsConfirmed && (
-              <span className="inline-flex items-center gap-1 bg-red-100 border border-red-300 text-red-700 text-xs px-2 py-1 rounded-full mt-2"><AlertTriangle className="w-3 h-3" /> Deposits pending</span>
-            )}
-            {allDepositsConfirmed && (
-              <span className="inline-flex items-center gap-1 bg-green-100 border border-green-300 text-green-700 text-xs px-2 py-1 rounded-full mt-2"><CheckCircle className="w-3 h-3" /> All deposits confirmed</span>
-            )}
           </div>
-          {/* Header keeps team-management only — betting actions live in the bets card below */}
-          <div className="flex gap-2 flex-wrap sm:justify-end">
-            {!teamFinalised && (
-              <button onClick={() => setShowInviteModal(true)} className="bg-white border border-brand-200 hover:bg-brand-50 text-brand-800 h-10 px-4 rounded-full text-sm font-semibold flex items-center gap-1.5"><Share2 className="w-4 h-4" /> Invite</button>
-            )}
-          </div>
+          {!teamFinalised && (
+            <button onClick={() => setShowInviteModal(true)} className="flex-shrink-0 bg-white border border-gray-200 hover:bg-brand-50 text-brand-800 h-10 px-4 rounded-full text-sm font-semibold flex items-center gap-1.5"><Share2 className="w-4 h-4" /> Invite</button>
+          )}
         </div>
 
         {/* Captain to-do: everything waiting on the captain, at the top */}
         {viewedRole === 'captain' && (() => {
           const unpaid = teamFinalised && depositPerMember ? activeMembers.filter(m => !m.depositPaid) : [];
-          const bettor = bettingOrder.length ? bettingOrder[currentWeekBettorIdx % bettingOrder.length] : null;
-          const bettorMember = bettor ? teamMembers.find(m => m.user_id === bettor.user_id) : null;
-          const bettorIsMe = bettor && bettor.user_id === currentUser?.id;
-          const needsBet = thisWeekBets.length === 0 && !!bettor;
-          const count = pendingMembers.length + (unpaid.length ? 1 : 0) + (needsBet ? 1 : 0);
+          const count = pendingMembers.length + (unpaid.length ? 1 : 0);
           if (!count) return null;
-          const remindHref = bettor && !bettorIsMe
-            ? whatsappUrl(remindMessage({ name: bettor.name, teamName: myTeamName, url: `${window.location.origin}/?nav=team` }), bettorMember?.users?.phone)
-            : null;
           const firstNames = (list) => list.map(m => (m.name || '').split(/\s+/)[0]).filter(Boolean).join(', ');
           return (
             <section aria-labelledby="needs-you" className="bg-white border border-gray-200 rounded-2xl mb-5 overflow-hidden">
@@ -139,21 +133,6 @@ const MyTeamView = ({
                     <a href="#team-members" className="h-11 px-4 inline-flex items-center rounded-xl border border-gray-300 text-brand-800 hover:bg-gray-50 text-sm font-bold whitespace-nowrap">Review</a>
                   </li>
                 )}
-                {needsBet && (
-                  <li className="px-4 sm:px-5 py-3 flex items-center gap-4">
-                    <div className="min-w-0 flex-1">
-                      <p className="font-semibold text-sm text-slate-900">No bet in yet</p>
-                      <p className="text-xs text-slate-500 truncate">{bettorIsMe ? "It's your turn" : `${(bettor.name || '').split(/\s+/)[0]}'s turn`}</p>
-                    </div>
-                    {remindHref ? (
-                      <a href={remindHref} target="_blank" rel="noopener noreferrer" className="h-11 px-4 inline-flex items-center gap-1.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-brand-950 text-sm font-bold whitespace-nowrap">
-                        <MessageCircle className="w-4 h-4" /> Remind
-                      </a>
-                    ) : (
-                      <button type="button" onClick={() => setShowBetAnalyzer(true)} className="h-11 px-4 rounded-xl bg-gold-500 hover:bg-gold-400 text-brand-950 text-sm font-bold whitespace-nowrap">Place bet</button>
-                    )}
-                  </li>
-                )}
               </ul>
             </section>
           );
@@ -175,15 +154,77 @@ const MyTeamView = ({
           </div>
         )}
 
-        {/* Season summary */}
-        <div className="grid grid-cols-3 gap-2 bg-brand-900 text-white rounded-2xl px-4 py-4 mb-4">
-          {[['Position', `#${myTeamData?.rank || 1}`], ['Total won', myTeamData?.total || '$0'], ['Members', activeMembers.length]].map(([l, v]) => (
-            <div key={l} className="min-w-0">
-              <p className="text-[11px] uppercase tracking-wider font-bold text-brand-200">{l}</p>
-              <p className="font-display text-2xl sm:text-3xl font-extrabold leading-tight tabular-nums truncate">{v}</p>
+        {/* This week: whose turn, money left, and the one bet button */}
+        {bettor && (
+          <section aria-labelledby="this-week" className="relative overflow-hidden bg-brand-800 text-white rounded-2xl p-5 mb-4">
+            <div aria-hidden="true" className="absolute -right-8 -top-8 w-32 h-32 rounded-full bg-white/[0.04]" />
+            <p className="relative font-display text-xs font-bold uppercase tracking-[0.14em] text-gold-400">
+              Week {bettor.week}{nextWedCutoff ? ` · closes ${formatAuDateTime(nextWedCutoff).replace(':00', '').replace(' pm', 'pm').replace(' am', 'am')}` : ''}
+            </p>
+            <h2 id="this-week" className="relative font-display text-3xl font-extrabold leading-tight mt-1.5">
+              {betIn ? "This week's bet is in" : bettorIsMe ? 'Your turn to bet' : `${firstName(bettor.name)}'s turn to bet`}
+            </h2>
+            <p className="relative text-sm text-brand-100 mt-0.5">
+              {[myBetBudget ? budgetHeadline(myBetBudget) : null, betIn ? `${thisWeekBets.length} bet${thisWeekBets.length === 1 ? '' : 's'} placed` : closesIn ? `closes in ${closesIn}` : 'bets are closed'].filter(Boolean).join(' · ')}
+            </p>
+            {!betIn && (bettorIsMe || !remindHref) && !limitUsed && (
+              <button type="button" onClick={() => setShowBetAnalyzer(true)} className="relative mt-4 w-full h-12 rounded-xl bg-gold-500 hover:bg-gold-400 text-brand-950 font-bold">Place this week's bet</button>
+            )}
+            {!betIn && !bettorIsMe && remindHref && (
+              <div className="relative mt-4 grid grid-cols-[1fr_auto] gap-2">
+                <a href={remindHref} target="_blank" rel="noopener noreferrer" className="h-12 rounded-xl bg-gold-500 hover:bg-gold-400 text-brand-950 font-bold inline-flex items-center justify-center gap-2">
+                  <MessageCircle className="w-4 h-4" /> Remind {firstName(bettor.name)}
+                </a>
+                {!limitUsed && <button type="button" onClick={() => setShowBetAnalyzer(true)} className="h-12 px-4 rounded-xl border border-white/25 text-white text-sm font-semibold hover:bg-white/10">Bet instead</button>}
+              </div>
+            )}
+            {betIn && !limitUsed && (
+              <button type="button" onClick={() => setShowBetAnalyzer(true)} className="relative mt-4 h-10 px-4 rounded-xl border border-white/25 text-white text-sm font-semibold hover:bg-white/10">Add another bet</button>
+            )}
+          </section>
+        )}
+
+        {/* This week's slips */}
+        {betIn && (
+          <div className="space-y-3 mb-4">
+            {thisWeekBets.map((bet, i) => (
+              <div key={bet.id || i}>
+                <BetSlipCard bet={bet} />
+                <div className="flex justify-end mt-1.5">
+                  <button type="button" onClick={() => shareBet(bet)} className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-brand-700 border border-gray-300 bg-white px-3 py-1.5 rounded-lg">
+                    <Share2 className="w-3 h-3" /> Share bet
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Season so far */}
+        <div className="grid grid-cols-2 divide-x divide-gray-200 bg-white border border-gray-200 rounded-2xl py-3 mb-4 text-center">
+          {[['Ladder', ordinal(myTeamData?.rank)], ['Total won', myTeamData?.total || '$0']].map(([l, v]) => (
+            <div key={l} className="min-w-0 px-2">
+              <p className="font-display text-xs font-bold uppercase tracking-[0.12em] text-slate-500">{l}</p>
+              <p className="font-display text-3xl font-extrabold text-brand-800 leading-tight tabular-nums truncate">{v}</p>
             </div>
           ))}
         </div>
+
+        {/* Deposits: who owes what. The captain sees this in "Needs you" instead. */}
+        {unpaidMembers.length > 0 && !(viewedRole === 'captain' && showMoney) && (
+          <a href="#team-members" className="flex items-center gap-3 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-4 py-3 mb-4 text-sm">
+            <AlertTriangle className="w-4 h-4 flex-shrink-0 text-amber-600" />
+            <span className="min-w-0 flex-1">
+              {othersOwing.length > 0 && (
+                <><strong>{joinNames(othersOwing.map(m => firstName(m.name)))} {othersOwing.length === 1 ? 'owes' : 'owe'}{showMoney ? ` $${depositPerMember.toLocaleString('en-AU')}` : ''}</strong>{othersOwing.length > 1 && showMoney ? ' each' : ''} deposit. </>
+              )}
+              {iOwe
+                ? <strong>{showMoney ? `You owe $${depositPerMember.toLocaleString('en-AU')}.` : "Your deposit isn't marked paid yet."}</strong>
+                : othersOwing.length > 0 && activeMembers.some(m => m.user_id === currentUser?.id) ? 'Your share is paid.' : null}
+            </span>
+            <span className="font-bold whitespace-nowrap text-amber-800">Details</span>
+          </a>
+        )}
 
         {/* Deposit banner */}
         {viewedRole === 'captain' && !teamFinalised && (
@@ -199,76 +240,35 @@ const MyTeamView = ({
           </div>
         )}
 
-        {/* Betting order tracker */}
-        <div className="bg-white border border-gray-200 rounded-2xl p-5 mb-5">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="font-bold text-slate-900 flex items-center gap-1.5"><Target className="w-4 h-4 text-brand-600" /> Betting order</h3>
-            {viewedRole === 'captain' && <button onClick={() => setShowOrderModal(true)} className="text-slate-500 hover:text-brand-700 text-xs flex items-center gap-1"><Edit3 className="w-3 h-3" />Edit</button>}
-          </div>
-          <div className="space-y-2">
-            {bettingOrder.map(({ name, user_id }, i) => {
-              const isCurrent = i === currentWeekBettorIdx % bettingOrder.length;
-              const isPast = i < currentWeekBettorIdx % bettingOrder.length;
-              return (
-                <div key={user_id || i} className={`flex items-center gap-3 rounded-lg px-3 py-2.5 ${isCurrent ? 'bg-brand-500/15 border border-brand-200' : 'bg-gray-100/30 border border-transparent'}`}>
-                  <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 ${isCurrent ? 'bg-brand-600 text-white' : isPast ? 'bg-green-100 border border-green-300 text-green-700' : 'bg-gray-100 text-slate-500'}`}>
-                    {isPast ? '✓' : i + 1}
-                  </div>
-                  <div className="flex-1">
-                    <p className={`text-sm font-semibold ${isCurrent ? 'text-brand-500' : isPast ? 'text-slate-500 line-through' : 'text-slate-700'}`}>{name}</p>
-                    <p className="text-slate-400 text-xs">Week {i + 1}</p>
-                  </div>
-                  {isCurrent && <span className="text-brand-600 text-xs font-bold bg-brand-500/10 px-2 py-0.5 rounded-full">Current</span>}
-                  {isPast && <span className="text-green-400 text-xs">Done</span>}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* This week's bets */}
-        <div className="bg-white border border-gray-200 rounded-2xl p-5 mb-5">
-          {(() => {
-            const thisWeekBets = (myTeamData?.bets || []).filter(b => b.weekNumber === currentWeekNum + 1);
-            return (
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                <h3 className="font-bold text-slate-900 flex items-center gap-1.5 whitespace-nowrap"><BarChart3 className="w-4 h-4 text-brand-600" /> This week's bet</h3>
-                {myBetBudget && (
-                  <span className={`ml-auto text-xs font-semibold rounded-full px-2.5 py-1 tabular-nums whitespace-nowrap ${myBetBudget.leftCents <= 0 ? 'bg-red-50 text-red-700' : 'bg-brand-50 text-brand-700'}`}>{budgetHeadline(myBetBudget)}</span>
-                )}
-                {thisWeekBets.length > 0 && myBetBudget?.leftCents !== 0 && (
-                  <button onClick={() => setShowBetAnalyzer(true)} className="text-xs font-semibold text-brand-600 hover:text-brand-700 border border-brand-200 hover:bg-brand-500/10 px-2.5 py-1.5 rounded-lg transition-all whitespace-nowrap">+ Add Bet</button>
-                )}
-              </div>
-            );
-          })()}
-          {(() => {
-            const thisWeekBets = (myTeamData?.bets || []).filter(b => b.weekNumber === currentWeekNum + 1);
-            return thisWeekBets.length > 0 ? (
-              <div className="space-y-3">
-                {thisWeekBets.map((bet, i) => (
-                  <div key={i}>
-                    <BetSlipCard bet={bet} />
-                    <div className="flex justify-end mt-1.5">
-                      <button
-                        onClick={() => shareBet(bet)}
-                        className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-brand-700 border border-gray-300 hover:border-brand-200 bg-gray-100 hover:bg-brand-500/8 px-3 py-1.5 rounded-lg transition-all"
-                      >
-                        <Share2 className="w-3 h-3" /> Share Bet
-                      </button>
+        {/* Betting order: up now, next, then the rest, with real dates */}
+        {turns.length > 0 && (
+          <div className="bg-white border border-gray-200 rounded-2xl p-4 sm:p-5 mb-4">
+            <div className="flex items-center justify-between mb-1">
+              <h3 className="font-display text-xs font-bold uppercase tracking-[0.12em] text-slate-500">Betting order</h3>
+              {viewedRole === 'captain' && <button onClick={() => setShowOrderModal(true)} className="text-slate-500 hover:text-brand-700 text-xs font-semibold flex items-center gap-1"><Edit3 className="w-3 h-3" />Edit</button>}
+            </div>
+            <ul className="divide-y divide-gray-100">
+              {turns.map(t => {
+                const me = t.user_id === currentUser?.id;
+                const initials = (t.name || '?').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+                const tag = t.status === 'in' ? ['Bet in', 'bg-green-50 text-green-700']
+                  : t.status === 'up' ? ['Up now', 'bg-amber-100 text-amber-800']
+                  : t.status === 'next' ? ['Next', 'bg-brand-50 text-brand-700']
+                  : null;
+                return (
+                  <li key={`${t.user_id || t.name}-${t.week}`} className="flex items-center gap-3 py-3">
+                    <span className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 ${t.status === 'up' || t.status === 'in' ? 'bg-brand-800 text-white' : 'bg-brand-100 text-brand-800'}`}>{initials}</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-slate-900 truncate">{t.name}{me && <span className="font-normal text-slate-500"> · you</span>}</p>
+                      <p className="text-xs text-slate-500">Week {t.week}{t.closesAt ? ` · closes ${shortDate(t.closesAt)}` : ''}</p>
                     </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="text-center py-8">
-                <p className="text-slate-500 mb-3 text-sm">No bets submitted yet this week</p>
-                {currentBettor && <p className="text-brand-600 text-xs mb-4">It's <strong>{currentBettor}</strong>'s turn to bet</p>}
-                <button onClick={() => setShowBetAnalyzer(true)} className="bg-gold-500 hover:bg-gold-400 text-brand-950 font-bold py-2 px-5 rounded-lg text-sm">Submit Bet</button>
-              </div>
-            );
-          })()}
-        </div>
+                    {tag && <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${tag[1]}`}>{tag[0]}</span>}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
 
         {/* Previous weeks bet history — one line per bet, tap to see the legs */}
         {(() => {
@@ -358,7 +358,7 @@ const MyTeamView = ({
                     <span className="text-slate-600">{paidCount} of {activeMembers.length} paid · ${(paidCount * depositPerMember).toLocaleString('en-AU')} collected</span>
                     {owingCount === 0
                       ? <span className="text-green-700 font-bold flex items-center gap-1"><Sparkles className="w-3 h-3" /> All paid</span>
-                      : <span className="text-red-700 font-bold whitespace-nowrap">${(owingCount * depositPerMember).toLocaleString('en-AU')} owing</span>}
+                      : <span className="text-amber-700 font-bold whitespace-nowrap">${(owingCount * depositPerMember).toLocaleString('en-AU')} owing</span>}
                   </div>
                   <div className="h-1.5 rounded-full bg-gray-100 mt-1.5 overflow-hidden" role="progressbar" aria-valuemin={0} aria-valuemax={activeMembers.length} aria-valuenow={paidCount} aria-label="Members paid">
                     <div className="h-full bg-gold-500 rounded-full" style={{ width: `${(paidCount / activeMembers.length) * 100}%` }} />
@@ -385,7 +385,7 @@ const MyTeamView = ({
                             <PermissionBadge role={m.role} />
                             {m.depositPaid
                               ? <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-green-50 text-green-700">Paid</span>
-                              : <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-50 text-red-700">{showMoney ? `$${depositPerMember.toLocaleString('en-AU')} owing` : 'Not paid'}</span>}
+                              : <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">{showMoney ? `$${depositPerMember.toLocaleString('en-AU')} owing` : 'Not paid'}</span>}
                           </div>
                         </div>
                         {canManage ? (
