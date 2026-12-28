@@ -64,6 +64,16 @@ export function weekAt(atMs, startDate, timeZone = APP_TZ) {
   return k + 2;
 }
 
+// Short label for the day a competition week starts, e.g. "Wed 23 Dec".
+// Week 1 starts on the start date; later weeks start at each Wednesday cutoff.
+export function weekStartDate(startDate, week) {
+  if (!startDate || !/^\d{4}-\d{2}-\d{2}/.test(String(startDate))) return null;
+  const day = week <= 1 ? String(startDate).slice(0, 10) : addDays(firstCutoffDate(startDate), 7 * (week - 2));
+  const [y, m, d] = day.split('-').map(Number);
+  return new Intl.DateTimeFormat('en-AU', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' })
+    .format(new Date(Date.UTC(y, m - 1, d))).replace(/^(\w{3}),/, '$1');
+}
+
 export const calcCurrentWeek = (startDate) => weekAt(Date.now(), startDate);
 
 // Next Wednesday-midday cutoff after `now` (a Date in real UTC).

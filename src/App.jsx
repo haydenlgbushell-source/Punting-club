@@ -1752,7 +1752,7 @@ export default function PuntingClub() {
                 ['home',        'Home',        <Home className="w-3.5 h-3.5" />],
                 ['competition', 'Rules',       <BookOpen className="w-3.5 h-3.5" />],
                 ['leaderboard', 'Ladder',      <Trophy className="w-3.5 h-3.5" />],
-                ['weekly',      'Summary',     <BarChart3 className="w-3.5 h-3.5" />],
+                ['weekly',      'Results',     <BarChart3 className="w-3.5 h-3.5" />],
                 ['team',        'My Team',     <Users className="w-3.5 h-3.5" />],
                 ['faq',         'FAQ',         <HelpCircle className="w-3.5 h-3.5" />],
               ].map(([key, label, icon]) => (
@@ -1896,7 +1896,7 @@ export default function PuntingClub() {
                   ['home',        'Home',        <Home className="w-4 h-4 flex-shrink-0" />],
                   ['competition', 'Rules',       <BookOpen className="w-4 h-4 flex-shrink-0" />],
                   ['leaderboard', 'Leaderboard', <Trophy className="w-4 h-4 flex-shrink-0" />],
-                  ['weekly',      'Summary',     <BarChart3 className="w-4 h-4 flex-shrink-0" />],
+                  ['weekly',      'Results',     <BarChart3 className="w-4 h-4 flex-shrink-0" />],
                   ['team',        'My Team',     <Users className="w-4 h-4 flex-shrink-0" />],
                   ['faq',         'FAQ',         <HelpCircle className="w-4 h-4 flex-shrink-0" />],
                 ].map(([key, label, icon]) => (
@@ -2030,7 +2030,7 @@ export default function PuntingClub() {
 
       {/* ── WEEKLY SUMMARY ────────────────────────────────────────────────── */}
       {activeNav === 'weekly' && (
-        <ErrorBoundary variant="section" label="Weekly Summary">
+        <ErrorBoundary variant="section" label="Results">
           <WeeklySummaryView />
         </ErrorBoundary>
       )}
@@ -3212,7 +3212,7 @@ export default function PuntingClub() {
             <span className="font-display text-lg font-bold tracking-wide text-brand-900">PUNTING CLUB</span>
           </div>
           <nav className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-600">
-            {[['Rules','competition'],['Ladder','leaderboard'],['Summary','weekly'],['FAQ','faq']].map(([label, nav]) => (
+            {[['Rules','competition'],['Ladder','leaderboard'],['Results','weekly'],['FAQ','faq']].map(([label, nav]) => (
               <button key={nav+label} onClick={() => navigateTo(nav)} className="hover:text-brand-700">{label}</button>
             ))}
             <button onClick={() => window.dispatchEvent(new Event('pc:open-support'))} className="hover:text-brand-700">Help chat</button>

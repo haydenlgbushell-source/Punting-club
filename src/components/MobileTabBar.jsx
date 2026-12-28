@@ -6,7 +6,7 @@ const TABS = [
   ['home', 'Home', Home],
   ['leaderboard', 'Ladder', Trophy],
   null, // bet button
-  ['weekly', 'Summary', BarChart3],
+  ['weekly', 'Results', BarChart3],
   ['team', 'Team', Users],
 ];
 
