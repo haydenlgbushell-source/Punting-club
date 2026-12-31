@@ -1,7 +1,12 @@
 // Bet status and payout rules — ONE implementation shared by the browser and the
 // Netlify functions, so every screen and the leaderboard agree.
 //
-// Status (from the legs):
+// A result an admin or the results checker has already stored wins:
+//   rejected     the bet was rejected by an admin, so it never pays
+//   won / lost   a stored final result (admin "Confirm Won/Lost", or the
+//                checker/leg override, which store the legs' result)
+//   partial      stored form of void (all legs void)
+// Otherwise the status comes from the legs:
 //   lost         any leg lost (a multi is busted by one losing leg)
 //   in_progress  any leg live
 //   pending      any leg not yet settled
@@ -12,7 +17,15 @@
 
 const legsOf = (bet) => bet?.bet_legs || bet?.legs || [];
 
-export function betStatus(legs, fallback = 'pending') {
+const FINAL_STORED = { won: 'won', lost: 'lost', rejected: 'rejected', partial: 'void', void: 'void' };
+
+export function betStatus(legs, stored = 'pending') {
+  if (FINAL_STORED[stored]) return FINAL_STORED[stored];
+  return statusFromLegs(legs, stored);
+}
+
+// Status worked out from the legs alone (what the checker and a leg override store).
+export function statusFromLegs(legs, fallback = 'pending') {
   if (!legs || !legs.length) return fallback || 'pending';
   if (legs.some(l => l.status === 'lost')) return 'lost';
   if (legs.some(l => l.status === 'in_progress')) return 'in_progress';
@@ -55,9 +68,9 @@ export function betReturn(bet) {
 // Status as stored in bets.overall_status. 'void' is stored as 'partial' to stay
 // within the existing database values.
 export function storedOverallStatus(legs) {
-  const s = betStatus(legs);
+  const s = statusFromLegs(legs);
   return s === 'void' ? 'partial' : s;
 }
 
-export const STATUS_LABEL = { won: 'WON', lost: 'LOST', void: 'REFUNDED', in_progress: 'LIVE', pending: 'PENDING' };
-export const STATUS_SHORT = { won: 'W', lost: 'L', void: 'V', in_progress: '–', pending: '–' };
+export const STATUS_LABEL = { won: 'WON', lost: 'LOST', void: 'REFUNDED', rejected: 'REJECTED', in_progress: 'LIVE', pending: 'PENDING' };
+export const STATUS_SHORT = { won: 'W', lost: 'L', void: 'V', rejected: '–', in_progress: '–', pending: '–' };

@@ -527,7 +527,27 @@ async function settleRun({ supabase, apiKey, betId = null, log = console.log }) 
       ev.refs.push({ betId: bet.id, leg, selIndex: idx + 1 });
     }
   }
-  if (!events.size) { L('no legs due for checking'); return summary; }
+  // Bets whose legs are already decided but whose stored result never caught up
+  // (for example a lost leg while other legs wait for an admin). Fix them now,
+  // even when nothing else is due.
+  const syncStored = async (ids) => {
+    const newlyWon = [];
+    for (const bid of ids) {
+      const { bet, legs } = betLegs.get(bid);
+      const next = overallFromLegs(legs);
+      if (next !== bet.overall_status && !UNSETTLED.includes(next)) {
+        const { error: e } = await supabase.from('bets').update({ overall_status: next }).eq('id', bid);
+        if (!e) { summary.betsUpdated++; bet.overall_status = next; if (next === 'won') newlyWon.push(bid); }
+      }
+    }
+    return newlyWon;
+  };
+  if (!events.size) {
+    const newlyWon = await syncStored([...betLegs.keys()]);
+    if (newlyWon.length) await notifyBetsWon(supabase, newlyWon, { log: L });
+    L(`no legs due for checking (${summary.betsUpdated} stored result(s) caught up)`);
+    return summary;
+  }
 
   const evList = [...events.values()].slice(0, MAX_EVENTS_PER_RUN);
   L(`${evList.length} event(s) to check (${events.size} due) across ${bets.length} bet(s)`);
@@ -578,15 +598,8 @@ async function settleRun({ supabase, apiKey, betId = null, log = console.log }) 
     }
   }
 
-  const newlyWon = [];
-  for (const bid of touchedBets) {
-    const { bet, legs } = betLegs.get(bid);
-    const next = overallFromLegs(legs);
-    if (next !== bet.overall_status) {
-      const { error: e } = await supabase.from('bets').update({ overall_status: next }).eq('id', bid);
-      if (!e) { summary.betsUpdated++; if (next === 'won') newlyWon.push(bid); }
-    }
-  }
+  // Bets touched this run, plus any whose stored result is behind its legs.
+  const newlyWon = await syncStored([...new Set([...touchedBets, ...betLegs.keys()])]);
   if (newlyWon.length) await notifyBetsWon(supabase, newlyWon, { log: L });
 
   if (flagged.length) {

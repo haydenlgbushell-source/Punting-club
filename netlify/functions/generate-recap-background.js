@@ -177,7 +177,7 @@ exports.handler = async (event) => {
         }));
 
         const totalWon = bets.reduce((sum, b) => sum + (b.actual_return || 0), 0);
-        const weekBet  = bets.find(b => b.week_number === recapWeek) || null;
+        const weekBet  = bets.find(b => b.week_number === recapWeek && b.overall_status !== 'rejected') || null;
 
         return { teamName: team.team_name, bets, totalWon, bet: weekBet };
       });

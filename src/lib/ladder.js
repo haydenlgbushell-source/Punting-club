@@ -1,3 +1,4 @@
+import { betStatus } from './betMath.js';
 // Ladder extras: proper ties, movement since last week and the bet of the week.
 // Works on the app's mapped ladder rows ({ id, total: "$870.00", bets: [...] }).
 
@@ -67,14 +68,8 @@ export function teamForm(team, currentWeek, max = 6) {
   return out;
 }
 
-const betStatusOf = (b) => {
-  const legs = b.legs || [];
-  if (!legs.length) return b.overallStatus || 'pending';
-  if (legs.some(l => l.status === 'lost')) return 'lost';
-  if (legs.some(l => l.status !== 'won' && l.status !== 'void')) return 'pending';
-  if (legs.every(l => l.status === 'void')) return 'void';
-  return 'won';
-};
+// Same rule as everywhere else: a stored result (admin or checker) wins, else the legs.
+const betStatusOf = (b) => betStatus(b.legs, b.overallStatus);
 
 // True when the team has a live (not rejected) bet in this week.
 export const hasBetIn = (team, week) => (team.bets || []).some(b => b.weekNumber === week && !b.rejected);
