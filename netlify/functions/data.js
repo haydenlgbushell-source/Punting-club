@@ -10,6 +10,7 @@ const { notifyBetPlaced, notifyBetsWon, notifyJoinRequest } = require('./lib/pus
 const { betStatus, betReturn, STATUS_SHORT } = require('../../src/lib/betMath.js');
 const { weekAt } = require('../../src/lib/auTime.js');
 const { weeklyBudget } = require('../../src/lib/weeklyLimit.js');
+const { seasonState } = require('../../src/lib/season.js');
 const PAYOUT_STRUCTURES = ['winner_takes_all', 'top2', 'top3']; // see src/lib/jackpot.js
 
 const supabase = createClient(
@@ -575,21 +576,12 @@ exports.handler = async (event) => {
         }
         if (!teamName?.trim()) return error('Team name is required');
 
-        // Only a captain of an existing team with this name may register it in another competition
-        const { data: captainedTeam } = await supabase
-          .from('teams')
-          .select('id')
-          .eq('captain_id', userId)
-          .ilike('team_name', teamName.trim())
-          .maybeSingle();
-        if (!captainedTeam) return error('You must be the captain of an existing team with this name to register it in another competition.');
-
-        // Resolve competition
-        let compId = null;
-        if (competitionCode) {
-          const { data: comp } = await supabase.from('competitions').select('id').eq('code', competitionCode).eq('status', 'active').maybeSingle();
-          compId = comp?.id || null;
-        }
+        // Any logged-in member may start a team in a running competition.
+        if (String(teamName).trim().length > 60) return error('Team name must be 60 characters or fewer.');
+        if (!competitionCode) return error('Please choose the competition your team is entering.');
+        const { data: comp } = await supabase.from('competitions').select('id, status, start_date, weeks').eq('code', String(competitionCode).toUpperCase()).maybeSingle();
+        if (!comp || seasonState(comp).over) return error('That competition isn’t taking new teams. Please choose another one.');
+        const compId = comp.id;
 
         // Enforce team name uniqueness within competition (case-insensitive)
         const nameQuery = supabase.from('teams').select('id').ilike('team_name', teamName.trim());
