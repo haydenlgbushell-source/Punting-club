@@ -21,7 +21,7 @@ import {
   apiGetActiveCompetitions, apiCreateCompetition, apiUpdateCompStatus, apiDeleteCompetition, apiAdvanceWeek,
   apiGetAllTeams, apiUpdateTeam, apiDeleteTeam, apiFinaliseTeam,
   apiGetTeamMembers, apiApproveMember, apiRejectMember, apiUpdateMember, apiSaveBettingOrder, apiReopenTeam,
-  apiSubmitBet, apiGetAllBets, apiUpdateBetResult, apiUpdateBetLeg, apiRejectBet, apiCorrectBet, apiJoinExistingTeam,
+  apiSubmitBet, apiGetAllBets, apiUpdateBetResult, apiUpdateBetLeg, apiRejectBet, apiCorrectBet, apiJoinExistingTeam, apiGetTeamPreview,
   apiGetLeaderboard, apiGetAllUsers, apiUpdateKyc, apiDeleteUser, apiGetAuditLog, apiUpdateCompetition,
   apiCreateAdditionalTeam, apiGetAllCompetitions,
   apiRequestCompetition, apiGetCompetitionRequests, apiUpdateCompetitionRequest, apiGetCompetitionByCode,
@@ -82,6 +82,9 @@ export default function PuntingClub() {
   const [createTeamLoading, setCreateTeamLoading]     = useState(false);
   const [createTeamError, setCreateTeamError]         = useState(null);
   const [joinTeamCode, setJoinTeamCode]               = useState('');
+  // Team behind a code someone is joining with: { code, teamName, competitionName, buyIn } or { code, error }.
+  const [teamPreview, setTeamPreview]                 = useState(null);
+  const [arrivedByInvite, setArrivedByInvite]         = useState(false); // opened sign-up from an invite link
   const [joinTeamLoading, setJoinTeamLoading]         = useState(false);
   const [joinTeamError, setJoinTeamError]             = useState(null);
   const [joinTeamSuccess, setJoinTeamSuccess]         = useState(null);
@@ -521,7 +524,6 @@ export default function PuntingClub() {
     setPhoneError('');
     if (!oauthPending) {
       if (!formData.password)          { setApiError('Please enter a password.'); return; }
-      if (formData.password !== formData.confirmPassword) { setApiError('Passwords do not match.'); return; }
       if (formData.password.length < 8) { setApiError('Password must be at least 8 characters.'); return; }
     }
     const age = ageOn(formData.dob);
@@ -577,7 +579,7 @@ export default function PuntingClub() {
       const teamCode = team?.team_code || team?.teamCode || '';
       const teamName = team?.team_name || team?.teamName || formData.teamName;
 
-      setShowSignupModal(false);
+      setShowSignupModal(false); setArrivedByInvite(false);
       setSignupMode(null);
       setFormData({ firstName:'', lastName:'', phone:'', dob:'', postcode:'', email:'', password:'', confirmPassword:'', teamName:'', teamCode:'', buyInMode:'captain', competitionCode:'' });
 
@@ -878,13 +880,47 @@ export default function PuntingClub() {
         setTeamModalTab('join'); setShowCreateTeamModal(true);
       } else {
         setFormData(f => ({ ...f, teamCode: code }));
-        setSignupMode('join'); setShowSignupModal(true);
+        setSignupMode('join'); setArrivedByInvite(true); setShowSignupModal(true);
       }
       params.delete('join');
       const qs = params.toString();
       window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash);
     } catch (_) { /* ignore malformed URLs */ }
   }, []);
+
+  // Look up the team behind the code being joined, so the person can see
+  // which team (and buy-in) they're asking to join before they send it.
+  const previewCode = (showSignupModal && signupMode === 'join' ? formData.teamCode
+    : showCreateTeamModal && teamModalTab === 'join' ? joinTeamCode : '').trim().toUpperCase();
+  useEffect(() => {
+    if (!/^[A-Z0-9]{6,10}$/.test(previewCode)) { setTeamPreview(null); return; }
+    let live = true;
+    const t = setTimeout(() => {
+      apiGetTeamPreview(previewCode)
+        .then(p => { if (live) setTeamPreview({ code: previewCode, ...p }); })
+        .catch(e => { if (live) setTeamPreview({ code: previewCode, error: e.message || 'Team code not found.' }); });
+    }, 250);
+    return () => { live = false; clearTimeout(t); };
+  }, [previewCode]);
+  const signupBuyIn = (() => {
+    const c = privateCompLookup?.code === formData.competitionCode ? privateCompLookup
+      : activeCompetitions.find(x => x.code === formData.competitionCode);
+    return c?.buy_in ? Number(c.buy_in) : null;
+  })();
+  const teamPreviewCard = teamPreview && teamPreview.code === previewCode ? (
+    teamPreview.error
+      ? <p className="text-red-700 text-xs mt-1">✗ {teamPreview.error}</p>
+      : (
+        <div className="bg-brand-50 border border-brand-200 rounded-xl px-3.5 py-3">
+          <p className="text-xs font-semibold text-brand-700">You're asking to join</p>
+          <p className="font-display text-lg font-extrabold text-slate-900 leading-tight">{teamPreview.teamName}</p>
+          <p className="text-xs text-slate-600 mt-0.5">
+            {[teamPreview.competitionName, teamPreview.buyIn ? `$${Number(teamPreview.buyIn).toLocaleString('en-AU')} buy-in per team, shared by members` : null].filter(Boolean).join(' · ')}
+          </p>
+          <p className="text-xs text-slate-500 mt-1">The captain approves you before you're in.</p>
+        </div>
+      )
+  ) : null;
 
   // ── Admin data loader (reusable) ────────────────────────────────────────
   const mapTeam = (t) => {
@@ -3464,7 +3500,7 @@ export default function PuntingClub() {
 
       {/* SIGNUP */}
       {showSignupModal && (
-        <Modal title={oauthPending ? 'Finish setting up your account' : signupMode === 'create' ? 'Create a Team' : 'Join a Team'} onClose={() => { if (oauthPending) { setOauthPending(null); try { localStorage.removeItem('pc_session'); } catch (_) {} } setShowSignupModal(false); setSignupMode(null); setApiError(null); }}>
+        <Modal title={oauthPending ? 'Finish setting up your account' : signupMode === 'create' ? 'Create a Team' : 'Join a Team'} onClose={() => { if (oauthPending) { setOauthPending(null); try { localStorage.removeItem('pc_session'); } catch (_) {} } setShowSignupModal(false); setArrivedByInvite(false); setSignupMode(null); setApiError(null); }}>
           <form onSubmit={signupStep === 1 ? handleSignupNext : handleSubmitSignup} className="p-5 space-y-3">
             {apiError && (
               <div className="bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2.5 text-red-700 text-sm flex items-start gap-2">
@@ -3494,6 +3530,7 @@ export default function PuntingClub() {
               </div>
             )
             )}
+            {signupStep === 1 && signupMode === 'join' && teamPreviewCard}
             {/* Progress */}
             <div>
               <div className="flex gap-1.5" aria-hidden="true">
@@ -3569,12 +3606,12 @@ export default function PuntingClub() {
             <button type="button" onClick={() => { setSignupStep(1); setApiError(null); }} className="text-sm font-semibold text-slate-600 hover:text-slate-900 flex items-center gap-1">
               <ChevronLeft className="w-4 h-4" /> Back
             </button>
-            {/* Toggle */}
-            <div className="flex gap-2 p-1 bg-gray-100 rounded-lg">
+            {/* Toggle (hidden when they came from an invite link: they're joining) */}
+            {!arrivedByInvite && <div className="flex gap-2 p-1 bg-gray-100 rounded-lg">
               {[['create','Create Team'],['join','Join Team']].map(([m,l]) => (
                 <button key={m} type="button" onClick={() => setSignupMode(m)} className={`flex-1 py-2 rounded-md text-xs font-bold transition-all ${signupMode === m ? 'bg-brand-600 text-white' : 'text-slate-600 hover:text-slate-900'}`}>{l}</button>
               ))}
-            </div>
+            </div>}
 
             {signupMode === 'create' && (
               <>
@@ -3585,7 +3622,7 @@ export default function PuntingClub() {
                 <div>
                   <label className="block text-xs font-semibold text-brand-700 mb-1.5">Buy-In Payment</label>
                   <div className="grid grid-cols-2 gap-2">
-                    {[['captain','Captain pays full $1,000'],['split','Split between members']].map(([v,l]) => (
+                    {[['captain', signupBuyIn ? `Captain pays the full $${signupBuyIn.toLocaleString('en-AU')}` : 'Captain pays the full buy-in'],['split','Split between members']].map(([v,l]) => (
                       <button key={v} type="button" onClick={() => setFormData(p => ({...p, buyInMode: v}))} className={`p-3 rounded-lg border text-left text-xs transition-all ${formData.buyInMode === v ? 'border-brand-500 bg-brand-500/15 text-brand-700' : 'border-gray-300 text-slate-600 hover:border-gray-400'}`}>
                         <div className="font-bold mb-0.5 flex items-center gap-1.5">{v === 'captain' ? <><Crown className="w-3.5 h-3.5 text-gold-600" /> Captain Pays</> : <><Users className="w-3.5 h-3.5" /> Split</>}</div>
                         <div className="text-slate-500 text-xs">{l}</div>
@@ -3600,7 +3637,7 @@ export default function PuntingClub() {
               <div>
                 <label className="block text-xs font-semibold text-brand-700 mb-1">Team Code *</label>
                 <input type="text" required value={formData.teamCode} onChange={e => setFormData(p => ({...p, teamCode: e.target.value.toUpperCase()}))} className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-brand-500/50 placeholder-slate-400 tracking-widest" placeholder="ABC123" maxLength={6} />
-                <p className="text-slate-500 text-xs mt-0.5">Ask your captain for this code</p>
+                {teamPreviewCard ? <div className="mt-2">{teamPreviewCard}</div> : <p className="text-slate-500 text-xs mt-0.5">Ask your captain for this code</p>}
               </div>
             )}
 
@@ -3690,22 +3727,14 @@ export default function PuntingClub() {
                 <PasswordInput required minLength={8} value={formData.password} onChange={e => setFormData(p => ({...p, password: e.target.value}))} autoComplete="new-password" className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-brand-500/50 placeholder-slate-400" placeholder="Min 8 characters" />
                 <PasswordStrength value={formData.password} />
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-brand-700 mb-1">Confirm Password *</label>
-                <PasswordInput required minLength={8} value={formData.confirmPassword} onChange={e => setFormData(p => ({...p, confirmPassword: e.target.value}))} autoComplete="new-password" className={`w-full bg-white border rounded-lg px-3 py-2 text-sm text-slate-900 focus:outline-none placeholder-slate-400 ${formData.confirmPassword ? (formData.password === formData.confirmPassword ? 'border-green-500/50 focus:border-green-500' : 'border-red-500/50 focus:border-red-500') : 'border-gray-300 focus:border-brand-500/50'}`} placeholder="Re-enter password" />
-                {formData.confirmPassword && (
-                  formData.password === formData.confirmPassword
-                    ? <p className="text-green-700 text-xs mt-1">✓ Passwords match</p>
-                    : <p className="text-red-700 text-xs mt-1">✗ Passwords don't match</p>
-                )}
-              </div>
             </div>
             )}
 
-            <div className="bg-brand-500/10 border border-brand-500/20 rounded-lg p-3 text-xs text-slate-700">
-              <strong className="text-brand-700">Buy-in:</strong> $1,000 per team {signupMode === 'join' && '· Joining requests are approved by the captain'}
-              {signupMode === 'join' && <><br /><span className="text-brand-700">⚠ Your request will be pending captain approval</span></>}
-            </div>
+            {signupMode === 'create' && signupBuyIn && (
+              <div className="bg-brand-500/10 border border-brand-500/20 rounded-lg p-3 text-xs text-slate-700">
+                <strong className="text-brand-700">Buy-in:</strong> ${signupBuyIn.toLocaleString('en-AU')} per team
+              </div>
+            )}
 
             <button type="submit" disabled={apiLoading} className="w-full bg-brand-700 hover:bg-brand-800 text-white font-bold py-3 rounded-xl transition-all text-sm disabled:opacity-60 flex items-center justify-center gap-2">
               {apiLoading
@@ -3719,10 +3748,13 @@ export default function PuntingClub() {
       )}
 
       {/* INVITE */}
-      {showInviteModal && !teamFinalised && (
+      {showInviteModal && (
         <Modal title={`Invite to ${myTeamName || 'your team'}`} onClose={() => setShowInviteModal(false)}>
           <div className="p-5 space-y-4">
-            <p className="text-slate-600 text-sm leading-relaxed">Anyone with the link can ask to join. You approve each person before they're in.</p>
+            <p className="text-slate-600 text-sm leading-relaxed">Anyone with the link can ask to join. {viewedRole === 'captain' ? 'You approve' : 'Your captain approves'} each person before they're in.</p>
+            {teamFinalised && viewedRole === 'captain' && (
+              <p className="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-3.5 py-2.5 text-xs leading-relaxed">Your team is already finalised. After you approve someone new, re-open the team and finalise it again so the deposits are split between everyone.</p>
+            )}
             <button
               type="button"
               onClick={async () => {
@@ -4158,7 +4190,7 @@ export default function PuntingClub() {
                     autoComplete="off"
                     spellCheck={false}
                   />
-                  <p className="text-slate-500 text-xs mt-1">Ask the team captain for their 6-character team code.</p>
+                  {teamPreviewCard ? <div className="mt-2">{teamPreviewCard}</div> : <p className="text-slate-500 text-xs mt-1">Ask the team captain for their 6-character team code.</p>}
                 </div>
 
                 <div className="bg-brand-500/10 border border-brand-500/20 rounded-lg px-3 py-2 text-xs text-slate-600">

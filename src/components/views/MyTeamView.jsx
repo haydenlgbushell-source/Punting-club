@@ -94,7 +94,7 @@ const MyTeamView = ({
               <PermissionBadge role={viewedRole} />
             </div>
           </div>
-          {!teamFinalised && (
+          {isLoggedIn && (
             <button onClick={() => setShowInviteModal(true)} className="flex-shrink-0 bg-white border border-gray-200 hover:bg-brand-50 text-brand-800 h-10 px-4 rounded-full text-sm font-semibold flex items-center gap-1.5"><Share2 className="w-4 h-4" /> Invite</button>
           )}
         </div>
