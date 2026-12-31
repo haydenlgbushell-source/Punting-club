@@ -112,6 +112,7 @@ export const apiGetTeamMembers    = (teamId)            => call('data', { action
 export const apiApproveMember     = (teamId, userId, adminToken)    => call('data', { action: 'approve_member', teamId, userId, adminToken });
 export const apiRejectMember      = (teamId, userId, adminToken)    => call('data', { action: 'reject_member', teamId, userId, adminToken });
 export const apiUpdateMember      = (teamId, userId, updates) => call('data', { action: 'update_member', teamId, userId, updates });
+export const apiSetAnyoneCanBet   = (teamId, anyoneCanBet) => call('data', { action: 'set_anyone_can_bet', teamId, anyoneCanBet });
 export const apiSaveBettingOrder  = (teamId, orderedUserIds) => call('data', { action: 'save_betting_order', teamId, orderedUserIds });
 
 // ── BETS ─────────────────────────────────────────────────────

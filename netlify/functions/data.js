@@ -111,11 +111,14 @@ exports.handler = async (event) => {
       // ══════════════════════════════════════════════════════
 
       case 'get_active_competitions': {
-        const { data, error: e } = await supabase
+        const activeComps = (teamCols) => supabase
           .from('competitions')
-          .select('*, teams(id, team_name, team_code, status)')
+          .select(`*, teams(${teamCols})`)
           .eq('status', 'active')
           .order('created_at', { ascending: false });
+        let { data, error: e } = await activeComps('id, team_name, team_code, status, anyone_can_bet');
+        // anyone_can_bet comes from migration 20261231000000; fall back if it isn't applied yet.
+        if (e && /anyone_can_bet/.test(e.message || '')) ({ data, error: e } = await activeComps('id, team_name, team_code, status'));
         if (e) return error(e.message);
         // Add live team count to each competition
         const enriched = (data || []).map(c => ({ ...c, team_count: c.teams?.length || 0 }));
@@ -526,6 +529,21 @@ exports.handler = async (event) => {
           await supabase.from('team_members').update({ betting_order: i + 1 }).eq('team_id', teamId).eq('user_id', userId);
         }
         return json({ success: true, saved: ids.length });
+      }
+
+      // Captain turns the weekly rotation on or off for their team.
+      case 'set_anyone_can_bet': {
+        const { teamId, anyoneCanBet } = payload;
+        const actor = await getAuthUser(event);
+        if (!actor) return error('Please log in again.', 401);
+        if (isUUID(teamId) !== null) return error('Invalid team.');
+        if (typeof anyoneCanBet !== 'boolean') return error('anyoneCanBet must be true or false.');
+        if (!(await isTeamCaptain(actor.id, teamId))) return error('Only the team captain can change how the team bets.', 403);
+        const { data, error: e } = await supabase.from('teams')
+          .update({ anyone_can_bet: anyoneCanBet }).eq('id', teamId)
+          .select('id, anyone_can_bet').single();
+        if (e) return error(e.message);
+        return json(data);
       }
 
       case 'create_additional_team': {

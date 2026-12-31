@@ -22,7 +22,7 @@ const HomeView = ({
   const {
     isLoggedIn, currentUser, viewedRole, navigateTo, setShowSignupModal, setSignupMode, activeCompetitions,
     effectiveViewedCode, myTeamName, myTeamData, enrichedLeaderboardTeams, teamMembers,
-    currentWeekNum, currentBettor, nextWedCutoff, setShowBetAnalyzer, calcCurrentWeek, myBetBudget,
+    currentWeekNum, currentBettor, anyoneCanBet, nextWedCutoff, setShowBetAnalyzer, calcCurrentWeek, myBetBudget,
   } = useApp();
   const closesIn = useCountdown(nextWedCutoff);
 
@@ -81,7 +81,8 @@ const HomeView = ({
     const headline = thisWeekBets.length > 0
       ? (thisWeekBets.length === 1 ? "Bet's in this week" : `${thisWeekBets.length} bets in this week`)
       : myTurn ? "You're up this week"
-      : currentBettor ? `It's ${bettorFirst}'s turn to bet` : 'No bet in yet';
+      : currentBettor ? `It's ${bettorFirst}'s turn to bet`
+      : anyoneCanBet ? 'Anyone can bet this week' : 'No bet in yet';
     const subline = [
       myBetBudget ? budgetHeadline(myBetBudget).replace(' this week', thisWeekBets.length ? ' this week' : ' to bet') : null,
       thisWeekBets.length === 0 ? 'no bet placed yet' : null,
@@ -130,7 +131,7 @@ const HomeView = ({
                   </>
                 ) : !outOfBudget ? (
                   <button onClick={() => setShowBetAnalyzer(true)} className={`${btn.primary} w-full !rounded-xl !py-3.5 !text-[15px]`}>
-                    {thisWeekBets.length > 0 ? 'Add another bet' : myTurn ? "Place this week's bet" : 'Submit a bet'}
+                    {thisWeekBets.length > 0 ? 'Add another bet' : myTurn || anyoneCanBet ? "Place this week's bet" : 'Submit a bet'}
                   </button>
                 ) : (
                   <button onClick={() => navigateTo('team')} className="inline-flex items-center justify-center gap-1.5 border border-white/25 hover:border-white/50 text-white font-semibold rounded-xl px-5 py-3 text-sm transition-colors">My team <ArrowRight className="w-4 h-4" /></button>
