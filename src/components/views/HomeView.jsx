@@ -9,6 +9,8 @@ import { whatsappUrl, remindMessage } from '../../lib/share.js';
 import { ladderStandings } from '../../lib/ladder.js';
 import { weekActivity, betLabel, timeAgo } from '../../lib/weekActivity.js';
 import { formatAuDateTime } from '../../lib/auTime.js';
+import { seasonLabel, openCompetitions } from '../../lib/season.js';
+import { ordinal } from '../../lib/bettingOrder.js';
 import { useApp } from '../../context/AppContext.jsx';
 
 const HomeView = ({
@@ -22,7 +24,7 @@ const HomeView = ({
   const {
     isLoggedIn, currentUser, viewedRole, navigateTo, setShowSignupModal, setSignupMode, activeCompetitions,
     effectiveViewedCode, myTeamName, myTeamData, enrichedLeaderboardTeams, teamMembers,
-    currentWeekNum, currentBettor, anyoneCanBet, nextWedCutoff, setShowBetAnalyzer, calcCurrentWeek, myBetBudget,
+    currentWeekNum, currentBettor, anyoneCanBet, seasonOver, nextWedCutoff, setShowBetAnalyzer, calcCurrentWeek, myBetBudget,
   } = useApp();
   const closesIn = useCountdown(nextWedCutoff);
 
@@ -54,7 +56,8 @@ const HomeView = ({
 
   const featuredComp =
     (isLoggedIn && activeCompetitions.find(c => c.code === (effectiveViewedCode || currentUser?.competitionCode))) ||
-    activeCompetitions[0];
+    // Logged out: only show a competition that's still running.
+    openCompetitions(activeCompetitions)[0] || null;
 
   // ── Logged-in home: a dashboard for this week ──────────────────────────
   if (isLoggedIn) {
@@ -76,14 +79,17 @@ const HomeView = ({
     const meIdx = enrichedLeaderboardTeams.findIndex(t => t.team === myTeamName);
     const meOnLadder = meIdx >= 0 ? enrichedLeaderboardTeams[meIdx] : null;
     const activity = weekActivity(enrichedLeaderboardTeams, currentWeekNum + 1);
-    const closesLabel = closesIn ? `closes ${formatAuDateTime(nextWedCutoff)}` : 'bets closed';
+    const closesLabel = seasonOver ? null : closesIn ? `closes ${formatAuDateTime(nextWedCutoff)}` : 'bets closed';
 
-    const headline = thisWeekBets.length > 0
+    const headline = seasonOver ? 'Season finished'
+      : thisWeekBets.length > 0
       ? (thisWeekBets.length === 1 ? "Bet's in this week" : `${thisWeekBets.length} bets in this week`)
       : myTurn ? "You're up this week"
       : currentBettor ? `It's ${bettorFirst}'s turn to bet`
       : anyoneCanBet ? 'Anyone can bet this week' : 'No bet in yet';
-    const subline = [
+    const subline = seasonOver
+      ? (meOnLadder?.rank ? `${myTeamName} finished ${ordinal(meOnLadder.rank)} with ${meOnLadder.total}` : 'Thanks for playing')
+      : [
       myBetBudget ? budgetHeadline(myBetBudget).replace(' this week', thisWeekBets.length ? ' this week' : ' to bet') : null,
       thisWeekBets.length === 0 ? 'no bet placed yet' : null,
       !closesIn ? 'bets reopen Wednesday midday' : null,
@@ -107,7 +113,7 @@ const HomeView = ({
     return (
       <Page>
         <PageHeader
-          eyebrow={[comp?.name, weekNo && comp?.weeks ? `Week ${weekNo} of ${comp.weeks}` : null].filter(Boolean).join(' · ')}
+          eyebrow={[comp?.name, seasonLabel(comp)].filter(Boolean).join(' · ')}
           title={`G'day, ${currentUser?.firstName || 'mate'}`}
         />
 
@@ -122,7 +128,9 @@ const HomeView = ({
                 {subline && <p className={`text-[15px] mt-1 ${outOfBudget ? 'text-red-200' : 'text-brand-100'}`}>{subline}</p>}
               </div>
               <div className="relative mt-4 sm:mt-0 sm:w-60 flex-shrink-0 flex flex-col gap-2">
-                {remindHref ? (
+                {seasonOver ? (
+                  <button onClick={() => navigateTo('leaderboard')} className={`${btn.primary} w-full !rounded-xl !py-3.5 !text-[15px]`}>Final ladder <ArrowRight className="w-4 h-4" /></button>
+                ) : remindHref ? (
                   <>
                     <a href={remindHref} target="_blank" rel="noopener noreferrer" className={`${btn.primary} w-full !rounded-xl !py-3.5 !text-[15px]`}><MessageCircle className="w-4 h-4" /> Remind {bettorFirst}</a>
                     {!outOfBudget && (
@@ -143,7 +151,7 @@ const HomeView = ({
 
             <div className="grid md:grid-cols-2 gap-4">
               {/* This week across the competition */}
-              {activity.total > 0 && (
+              {activity.total > 0 && !seasonOver && (
                 <Card className="p-4 sm:p-5">
                   <div className="flex items-center gap-2">
                     <p className="text-[11px] uppercase tracking-wider font-bold text-slate-500">This week in the comp</p>
@@ -209,7 +217,6 @@ const HomeView = ({
 
 
   // ── Logged-out home ────────────────────────────────────────────────────
-  const featuredWeek = featuredComp?.start_date ? calcCurrentWeek(featuredComp.start_date) : null;
   const featuredJackpot = jackpotFor(featuredComp);
   const featuredLeader = !isLoggedIn && featuredComp?.code === effectiveViewedCode ? enrichedLeaderboardTeams[0] : null;
   return (
@@ -239,7 +246,7 @@ const HomeView = ({
             <div className="bg-white text-slate-900 rounded-2xl p-5 shadow-xl shadow-black/20">
               <div className="flex items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold rounded-full px-2.5 py-1 bg-brand-50 text-brand-800"><span className="w-1.5 h-1.5 rounded-full bg-green-600" aria-hidden="true" />Live now</span>
-                {featuredWeek && featuredComp.weeks && <span className="ml-auto text-xs text-slate-500">Week {Math.min(featuredWeek, featuredComp.weeks)} of {featuredComp.weeks}</span>}
+                {seasonLabel(featuredComp) && <span className="ml-auto text-xs text-slate-500">{seasonLabel(featuredComp)}</span>}
               </div>
               <p className="font-bold text-lg mt-2.5 leading-snug">{featuredComp.name}</p>
               <p className="text-sm text-slate-500">{[featuredComp.team_count ? `${featuredComp.team_count} team${featuredComp.team_count === 1 ? '' : 's'}` : null, 'bets close Wednesday midday'].filter(Boolean).join(' · ')}</p>

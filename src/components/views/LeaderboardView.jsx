@@ -4,6 +4,7 @@ import { formatAuDateTime } from '../../lib/auTime.js';
 import { Trophy, Users, Crown, ChevronDown, Star } from 'lucide-react';
 import { ladderStandings, betOfTheWeek, teamForm, hasBetIn } from '../../lib/ladder.js';
 import Badge from '../Badge.jsx';
+import { seasonLabel, seasonState } from '../../lib/season.js';
 import LegDot from '../LegDot.jsx';
 import BetSlipCard from '../BetSlipCard.jsx';
 import JackpotCard from '../JackpotCard.jsx';
@@ -99,14 +100,10 @@ const LeaderboardView = () => {
   const comp = activeCompetitions.find(c => c.code === effectiveViewedCode);
   // Places paid from the jackpot (0 until the host picks a prize split).
   const paidPlaces = PAYOUT_SPLITS[comp?.payout_structure]?.length || 0;
-  const weekLabel = (() => {
-    const wk = comp?.start_date ? calcCurrentWeek(comp.start_date) : '—';
-    const total = comp?.weeks || '—';
-    return `Week ${wk} of ${total}`;
-  })();
+  const weekLabel = seasonLabel(comp) || '';
   const closesIn = useCountdown(nextWedCutoff);
   const teamsIn = enrichedLeaderboardTeams.filter(t => hasBetIn(t, currentWeekNo)).length;
-  const subtitle = [
+  const subtitle = seasonState(comp).over ? 'Final ladder' : [
     closesIn ? `Bets close ${formatAuDateTime(nextWedCutoff)}` : 'Bets closed for this week',
     enrichedLeaderboardTeams.length ? `${teamsIn} of ${enrichedLeaderboardTeams.length} teams in` : null,
   ].filter(Boolean).join(' · ');

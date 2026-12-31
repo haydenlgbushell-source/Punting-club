@@ -33,6 +33,7 @@ import {
 import { buildSlipPrompt } from './lib/slipPrompt.js';
 import { pushState, enablePush, disablePush, registerServiceWorker, resyncPush } from './lib/push.js';
 import { betStatus } from './lib/betMath.js';
+import { seasonState, seasonLabel, openCompetitions } from './lib/season.js';
 import { weeklyBudget } from './lib/weeklyLimit.js';
 import BetBudget, { money } from './components/BetBudget.jsx';
 import { oauthEnabled, oauthProviders, startOAuth, isOAuthReturn, finishOAuthFromUrl } from './lib/supabaseClient.js';
@@ -1047,7 +1048,7 @@ export default function PuntingClub() {
 
   // Load leaderboard when the viewed competition (or available competitions) changes
   useEffect(() => {
-    const code = viewedCompetitionCode || currentUser?.competitionCode || activeCompetitions[0]?.code;
+    const code = viewedCompetitionCode || currentUser?.competitionCode || (openCompetitions(activeCompetitions)[0] || activeCompetitions[0])?.code;
     if (!code || !activeCompetitions.length) return;
     refreshLeaderboard(code, activeCompetitions);
   }, [viewedCompetitionCode, currentUser?.competitionCode, activeCompetitions]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1055,7 +1056,7 @@ export default function PuntingClub() {
   // Re-fetch leaderboard from DB when user navigates to leaderboard or weekly summary tab
   // (picks up results written by the scheduled check-results function)
   useEffect(() => {
-    const code = viewedCompetitionCode || currentUser?.competitionCode || activeCompetitions[0]?.code;
+    const code = viewedCompetitionCode || currentUser?.competitionCode || (openCompetitions(activeCompetitions)[0] || activeCompetitions[0])?.code;
     if ((activeNav === 'leaderboard' || activeNav === 'weekly') && code) {
       refreshLeaderboard(code, activeCompetitions);
     }
@@ -1328,7 +1329,13 @@ export default function PuntingClub() {
       await apiUpdateCompStatus(id, status, adminToken);
       const active = await apiGetActiveCompetitions();
       setActiveCompetitions(active);
-    } catch(err) { console.error(err); }
+      showToast(status === 'closed' ? 'Competition closed.' : `Competition set to ${status}.`, 'success');
+    } catch(err) {
+      // Put the old status back so the screen matches the database.
+      const before = adminComps.find(c => c.id === id)?.status;
+      setAdminComps(prev => prev.map(c => c.id === id ? { ...c, status: before } : c));
+      showToast(`Could not change the competition: ${err.message}`, 'error');
+    }
   };
 
   const deleteCompetition = async (id, name) => {
@@ -1480,7 +1487,7 @@ export default function PuntingClub() {
 
   // Competition whose limits apply to the bet being entered (the one on screen,
   // same as currentWeekNum and the ladder).
-  const viewedCompForLimit = activeCompetitions.find(c => c.code === (viewedCompetitionCode || currentUser?.competitionCode || activeCompetitions[0]?.code)) || null;
+  const viewedCompForLimit = activeCompetitions.find(c => c.code === (viewedCompetitionCode || currentUser?.competitionCode || (openCompetitions(activeCompetitions)[0] || activeCompetitions[0])?.code)) || null;
   // Money a team has left this week — same rule the server enforces (src/lib/weeklyLimit.js).
   const betBudgetFor = (team) => weeklyBudget(viewedCompForLimit, (team?.bets || []).map(b => ({
     stakeCents: b.stakeCents ?? Math.round(parseFloat(String(b.stake || '0').replace(/[^0-9.]/g, '')) * 100),
@@ -1615,7 +1622,7 @@ export default function PuntingClub() {
 
   // ── DERIVED ───────────────────────────────────────────────────────────────
   // Effective competition being viewed (leaderboard / weekly / team)
-  const effectiveViewedCode = viewedCompetitionCode || currentUser?.competitionCode || activeCompetitions[0]?.code;
+  const effectiveViewedCode = viewedCompetitionCode || currentUser?.competitionCode || (openCompetitions(activeCompetitions)[0] || activeCompetitions[0])?.code;
   // Competitions this user has a team in (drives the switcher)
   const userCompetitions = activeCompetitions.filter(c =>
     (c.teams || []).some(t => (currentUser?.allTeamIds || []).includes(t.id))
@@ -1665,6 +1672,8 @@ export default function PuntingClub() {
     return calcCurrentWeek(comp.start_date) - 1; // 0-indexed for betting order rotation
   })();
   const currentWeekBettorIdx = currentWeekNum;
+  // Season finished (closed by an admin, or past its last week): no turns, no bets.
+  const seasonOver = seasonState(activeCompetitions.find(c => c.code === effectiveViewedCode)).over;
   // Teams can skip the rotation: then nobody has "a turn" and anyone with
   // betting rights places the week's bet.
   const anyoneCanBet = !!(viewedMyTeam?.id && viewedMyTeam.id in anyoneCanBetSaved
@@ -1773,7 +1782,7 @@ export default function PuntingClub() {
     // Leaderboard / team data
     leaderboardTeams, enrichedLeaderboardTeams, teamMembers,
     myTeamName, myTeamData, myBetBudget, allDepositsConfirmed, currentWeekNum, nextWedCutoff,
-    currentBettor, currentWeekBettorIdx, anyoneCanBet,
+    currentBettor, currentWeekBettorIdx, anyoneCanBet, seasonOver,
     // Result checking
     lastChecked, resultLog,
     // Team actions
@@ -2283,7 +2292,7 @@ export default function PuntingClub() {
                     <div className="flex items-center justify-between">
                       <div>
                         <h2 className="text-2xl font-black mb-1">Dashboard</h2>
-                        <p className="text-slate-500 text-sm">Overview · {(() => { const ac = adminComps.find(c => c.status === 'active') || adminComps[0]; if (!ac?.start_date) return ''; const wk = calcCurrentWeek(ac.start_date); const tot = ac.weeks || '?'; return `Week ${wk} of ${tot} · `; })()}{new Date().toLocaleDateString('en-AU', { weekday:'long', day:'numeric', month:'long' })}</p>
+                        <p className="text-slate-500 text-sm">Overview · {(() => { const ac = adminComps.find(c => c.status === 'active') || adminComps[0]; if (!ac?.start_date) return ''; const label = seasonLabel(ac); return label ? `${label} · ` : ''; })()}{new Date().toLocaleDateString('en-AU', { weekday:'long', day:'numeric', month:'long' })}</p>
                       </div>
                       <div className="flex items-center gap-2 text-xs text-slate-500 bg-white border border-gray-300 px-3 py-2 rounded-lg">
                         <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse inline-block"/>
@@ -3659,14 +3668,14 @@ export default function PuntingClub() {
                   Competition <span className="text-slate-500 font-normal">(optional)</span>
                 </label>
                 {/* Public competitions dropdown */}
-                {activeCompetitions.filter(c => !c.is_private).length > 0 && (
+                {openCompetitions(activeCompetitions).filter(c => !c.is_private).length > 0 && (
                   <select
                     value={formData.competitionCode}
                     onChange={e => { setFormData(p => ({...p, competitionCode: e.target.value})); setPrivateCompLookup(null); setPrivateCompLookupError(null); }}
                     className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-brand-500/50"
                   >
                     <option value="">— Select a public competition —</option>
-                    {activeCompetitions.filter(c => !c.is_private).map(c => (
+                    {openCompetitions(activeCompetitions).filter(c => !c.is_private).map(c => (
                       <option key={c.code} value={c.code}>
                         {c.name} · {c.pub} · {c.weeks}wks · ${c.buy_in?.toLocaleString()} buy-in
                       </option>
@@ -3723,7 +3732,7 @@ export default function PuntingClub() {
                     </div>
                   )}
                 </div>
-                {!formData.competitionCode && activeCompetitions.filter(c => !c.is_private).length === 0 && !privateCompLookup && (
+                {!formData.competitionCode && openCompetitions(activeCompetitions).filter(c => !c.is_private).length === 0 && !privateCompLookup && (
                   <div className="bg-white border border-gray-300 rounded-lg px-3 py-2.5 text-slate-600 text-sm">
                     No public competitions available — enter a private code above or contact your pub/admin
                   </div>
@@ -4100,7 +4109,7 @@ export default function PuntingClub() {
 
                 <div>
                   <label className="block text-xs font-semibold text-brand-700 mb-1">Competition <span className="text-slate-500 font-normal">(optional)</span></label>
-                  {activeCompetitions.filter(c => !c.is_private).length > 0 ? (
+                  {openCompetitions(activeCompetitions).filter(c => !c.is_private).length > 0 ? (
                     <>
                       <select
                         value={createTeamForm.competitionCode}
@@ -4108,7 +4117,7 @@ export default function PuntingClub() {
                         className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-brand-500/50"
                       >
                         <option value="">— No competition (register team only) —</option>
-                        {activeCompetitions.filter(c => !c.is_private).map(c => (
+                        {openCompetitions(activeCompetitions).filter(c => !c.is_private).map(c => (
                           <option key={c.code} value={c.code}>
                             {c.name} · {c.pub} · {c.weeks}wks · ${c.buy_in?.toLocaleString()} buy-in
                           </option>
