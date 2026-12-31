@@ -22,7 +22,7 @@ const MyTeamView = ({
     activeCompetitions, effectiveViewedCode, switchViewedCompetition,
     teamsInViewedComp, viewedMyTeam, switchViewedTeam, userCompetitions,
     teamMembers, myTeamName, myTeamData, myBetBudget, allDepositsConfirmed,
-    currentWeekNum, currentWeekBettorIdx, anyoneCanBet, nextWedCutoff,
+    currentWeekNum, currentWeekBettorIdx, anyoneCanBet, seasonOver, nextWedCutoff,
     setShowBetAnalyzer, setShowLoginModal,
     approveMember, rejectMember, toggleDepositPaid, updateMemberRole,
     unfinaliseTeam, shareBet,
@@ -40,8 +40,8 @@ const MyTeamView = ({
 
   // This week's turn and the rest of the order, from real bets.
   // With "anyone can bet" there are no turns: everyone with betting rights is up.
-  const turns = anyoneCanBet ? [] : upcomingTurns(bettingOrder, currentWeekBettorIdx, nextWedCutoff, thisWeekBets.length > 0);
-  const bettor = anyoneCanBet ? { name: '', week: currentWeekBettorIdx + 1, anyone: true } : (turns[0] || null);
+  const turns = anyoneCanBet || seasonOver ? [] : upcomingTurns(bettingOrder, currentWeekBettorIdx, nextWedCutoff, thisWeekBets.length > 0);
+  const bettor = seasonOver ? null : anyoneCanBet ? { name: '', week: currentWeekBettorIdx + 1, anyone: true } : (turns[0] || null);
   const bettorMember = bettor ? teamMembers.find(m => m.user_id === bettor.user_id) : null;
   const me = teamMembers.find(m => m.user_id === currentUser?.id);
   const iCanBet = !!me && me.role !== 'pending' && me.role !== 'view-only' && (me.can_bet || me.canBet);
@@ -187,6 +187,17 @@ const MyTeamView = ({
           </section>
         )}
 
+        {/* Season over: no turns and no bet button */}
+        {seasonOver && (
+          <section className="bg-brand-800 text-white rounded-2xl p-5 mb-4">
+            <p className="font-display text-xs font-bold uppercase tracking-[0.14em] text-gold-400">Season finished</p>
+            <h2 className="font-display text-3xl font-extrabold leading-tight mt-1.5">
+              {myTeamData?.rank ? `${myTeamName} finished ${ordinal(myTeamData.rank)}` : 'Thanks for playing'}
+            </h2>
+            <p className="text-sm text-brand-100 mt-0.5">This competition isn’t taking bets any more.</p>
+          </section>
+        )}
+
         {/* This week's slips */}
         {betIn && (
           <div className="space-y-3 mb-4">
@@ -287,7 +298,7 @@ const MyTeamView = ({
         {/* Previous weeks bet history — one line per bet, tap to see the legs */}
         {(() => {
           const pastBets = (myTeamData?.bets || [])
-            .filter(b => b.weekNumber < currentWeekNum + 1 && b.weekNumber > 0)
+            .filter(b => (seasonOver || b.weekNumber < currentWeekNum + 1) && b.weekNumber > 0)
             .sort((a, b) => b.weekNumber - a.weekNumber);
           if (!pastBets.length) return null;
           return (
