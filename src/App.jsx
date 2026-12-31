@@ -23,7 +23,7 @@ import {
   apiGetTeamMembers, apiApproveMember, apiRejectMember, apiUpdateMember, apiSaveBettingOrder, apiReopenTeam,
   apiSubmitBet, apiGetAllBets, apiUpdateBetResult, apiUpdateBetLeg, apiRejectBet, apiCorrectBet, apiJoinExistingTeam, apiGetTeamPreview,
   apiGetLeaderboard, apiGetAllUsers, apiUpdateKyc, apiDeleteUser, apiGetAuditLog, apiUpdateCompetition,
-  apiCreateAdditionalTeam, apiGetAllCompetitions,
+  apiCreateAdditionalTeam, apiGetAllCompetitions, apiGetTeam,
   apiSetAnyoneCanBet,
   apiRequestCompetition, apiGetCompetitionRequests, apiUpdateCompetitionRequest, apiGetCompetitionByCode,
   apiGetAdminNotifications, apiMarkNotificationRead, apiMarkAllNotificationsRead,
@@ -800,7 +800,9 @@ export default function PuntingClub() {
               return;
             }
             const { user, teams } = result;
-            const myTeam = (teams || []).find(t => t.myRole !== 'pending') || (teams || [])[0];
+            // Keep the team the person was last looking at, if they're still on it.
+            const myTeam = (teams || []).find(t => t.id === sess.teamId && t.myRole !== 'pending')
+              || (teams || []).find(t => t.myRole !== 'pending') || (teams || [])[0];
             const compCode = myTeam?.competitions?.code || (Array.isArray(myTeam?.competitions) ? myTeam.competitions[0]?.code : null);
             const allTeamIds = (teams || []).filter(t => t.myRole !== 'pending').map(t => t.id);
             const freshUser = { ...user, teamId: myTeam?.id, teamCode: myTeam?.team_code, teamName: myTeam?.team_name, role: myTeam?.myRole || user.role, firstName: user.first_name, lastName: user.last_name, competitionCode: compCode, allTeamIds };
@@ -1583,9 +1585,19 @@ export default function PuntingClub() {
     setBettingOrder([]);
     setJoinRequestNotifs([]);
     setShowJoinRequestNotif(false);
+    setTeamFinalised(false);
+    setDepositPerMember(null);
     setCurrentTeamId(team.id);
     setCurrentUser(u => u ? { ...u, teamId: team.id, teamCode: team.team_code || u.teamCode, teamName: team.team_name || u.teamName } : u);
-  }, [currentTeamId]);
+    // Remember the choice so a refresh opens the same team.
+    try {
+      const sess = JSON.parse(localStorage.getItem('pc_session') || '{}');
+      if (sess.user) {
+        const compCode = activeCompetitions.find(c => (c.teams || []).some(t => t.id === team.id))?.code || sess.competitionCode;
+        localStorage.setItem('pc_session', JSON.stringify({ ...sess, teamId: team.id, teamCode: team.team_code || sess.teamCode, teamName: team.team_name || sess.teamName, competitionCode: compCode, teamFinalised: false, depositPerMember: null }));
+      }
+    } catch (_) { /* ignore */ }
+  }, [currentTeamId, activeCompetitions]);
 
   // Switch which competition is displayed on leaderboard / weekly / team pages
   const switchViewedCompetition = useCallback(async (code) => {
@@ -1687,12 +1699,26 @@ export default function PuntingClub() {
   const shareableLink = `${typeof window !== 'undefined' ? window.location.origin : 'https://puntingclub.com'}/?join=${inviteCode}`;
   const inviteText = `Join my team ${myTeamName || ''} on Punting Club. Tap the link to ask to join, or use team code ${inviteCode}.`.replace(/\s+/g, ' ');
 
+  // The team shown (from the competition on screen) and the team whose people
+  // are loaded must be the same one, or the screen mixes two teams.
+  useEffect(() => {
+    if (isLoggedIn && viewedMyTeam?.id && viewedMyTeam.id !== currentTeamId) selectTeam(viewedMyTeam);
+  }, [isLoggedIn, viewedMyTeam?.id, currentTeamId, selectTeam]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Load the people for the active team: on login and every time the team changes.
   // Ignores a slow reply for a team the user has already switched away from.
   useEffect(() => {
     if (!isLoggedIn || !currentTeamId) return;
     let stale = false;
     const teamId = currentTeamId;
+    // Deposits are per team: read this team's finalised state and amount.
+    apiGetTeam(teamId)
+      .then(team => {
+        if (stale || !team) return;
+        setTeamFinalised(!!team.finalised);
+        setDepositPerMember(team.finalised ? (team.deposit_per_member || null) : null);
+      })
+      .catch(() => { /* not a member yet (pending): nothing to show */ });
     apiGetTeamMembers(teamId)
       .then(members => {
         if (stale) return;
