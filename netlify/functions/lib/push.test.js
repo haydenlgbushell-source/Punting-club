@@ -10,7 +10,7 @@ webpush.setVapidDetails = () => {};
 const sent = [];
 webpush.sendNotification = async (sub, body) => { sent.push({ endpoint: sub.endpoint, ...JSON.parse(body) }); };
 
-const { notifyBetPlaced, notifyBetsWon } = require('./push');
+const { notifyBetPlaced, notifyBetsWon, notifyJoinRequest } = require('./push');
 
 // Minimal stand-in for the Supabase query builder over in-memory tables.
 function fakeDb(tables) {
@@ -80,4 +80,14 @@ test('no keys configured: nothing is sent and nothing throws', async () => {
   assert.equal(await notifyBetsWon(fakeDb(tables), ['b1']), 0);
   assert.equal(sent.length, 0);
   process.env.VAPID_PRIVATE_KEY = saved;
+});
+
+test('join request: only the captain is told, with the person\'s name', async () => {
+  sent.length = 0;
+  const db = fakeDb({ ...tables, users: [{ id: 'u6', first_name: 'Alex', last_name: 'Ng' }] });
+  const n = await notifyJoinRequest(db, 't1', 'u6');
+  assert.equal(n, 1);
+  assert.equal(sent[0].endpoint, 'https://push/u1');
+  assert.equal(sent[0].title, 'Alex Ng wants to join Bush Gonna Win');
+  assert.equal(sent[0].url, '/?nav=team');
 });

@@ -3,6 +3,7 @@ const { createClient } = require('@supabase/supabase-js');
 const { isUUID, isString, isEmail, isDate } = require('./validate');
 const { corsHeaders, rateLimit, bearerToken, safeEqual } = require('./security');
 const { ageOn } = require('../../src/lib/auTime.js');
+const { notifyJoinRequest } = require('./lib/push');
 
 // Verify the caller's Supabase access token and return their auth user, or null.
 // Used to authorise actions that must only touch the caller's own account.
@@ -208,6 +209,7 @@ async function setUpTeam(user, { firstName, lastName, cleanPhone, teamName, team
       can_bet:      false,
       deposit_paid: false,
     });
+    await notifyJoinRequest(supabase, existingTeam.id, user.id);
     team = existingTeam;
   }
   return { team };

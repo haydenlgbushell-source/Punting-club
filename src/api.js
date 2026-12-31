@@ -100,6 +100,7 @@ export const apiGetCompetitionByCode    = (code) => call('data', { action: 'get_
 // ── TEAMS ────────────────────────────────────────────────────
 export const apiGetTeam                = (teamId)                    => call('data', { action: 'get_team', teamId });
 export const apiCreateAdditionalTeam   = (payload)                   => call('data', { action: 'create_additional_team', ...payload });
+export const apiGetTeamPreview        = (teamCode)                  => call('data', { action: 'get_team_preview', teamCode });
 export const apiJoinExistingTeam       = (userId, teamCode)           => call('data', { action: 'join_existing_team', userId, teamCode });
 export const apiGetAllTeams   = (adminToken)    => call('data', { action: 'get_all_teams', adminToken });
 export const apiUpdateTeam    = (teamId, updates, adminToken) => call('data', { action: 'update_team', teamId, updates, adminToken });

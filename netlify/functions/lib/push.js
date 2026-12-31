@@ -159,4 +159,28 @@ async function notifyBetsWon(supabase, betIds, { log = console.log } = {}) {
   }
 }
 
-module.exports = { configured, notifyBetPlaced, notifyBetsWon, sendToUsers, membersOf };
+// Someone asked to join a team: tell the captain so they can approve it.
+async function notifyJoinRequest(supabase, teamId, requesterId, { log = console.log } = {}) {
+  try {
+    if (!configured() || !teamId) return 0;
+    const [{ data: team }, { data: who }] = await Promise.all([
+      supabase.from('teams').select('team_name, captain_id').eq('id', teamId).maybeSingle(),
+      requesterId
+        ? supabase.from('users').select('first_name, last_name').eq('id', requesterId).maybeSingle()
+        : Promise.resolve({ data: null }),
+    ]);
+    if (!team?.captain_id || team.captain_id === requesterId) return 0;
+    const name = [who?.first_name, who?.last_name].filter(Boolean).join(' ') || 'Someone';
+    return await sendToUsers(supabase, [team.captain_id], {
+      title: `${name} wants to join ${team.team_name || 'your team'}`,
+      body: 'Open your team to approve or decline.',
+      tag: `join-${teamId}-${requesterId || ''}`,
+      url: '/?nav=team',
+    }, log);
+  } catch (e) {
+    log(`[push] notifyJoinRequest failed: ${e.message}`);
+    return 0;
+  }
+}
+
+module.exports = { configured, notifyBetPlaced, notifyBetsWon, notifyJoinRequest, sendToUsers, membersOf };

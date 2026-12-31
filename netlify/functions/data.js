@@ -6,7 +6,7 @@ const { createClient } = require('@supabase/supabase-js');
 const { isUUID, isEnum, isString, isPositiveInt, isPositiveFloat, sanitizeUpdates } = require('./validate');
 const { corsHeaders, bearerToken, verifyAdminToken, triggerInternal } = require('./security');
 const { overallFromLegs } = require('./lib/settle');
-const { notifyBetPlaced, notifyBetsWon } = require('./lib/push');
+const { notifyBetPlaced, notifyBetsWon, notifyJoinRequest } = require('./lib/push');
 const { betStatus, betReturn, STATUS_SHORT } = require('../../src/lib/betMath.js');
 const { weekAt } = require('../../src/lib/auTime.js');
 const { weeklyBudget } = require('../../src/lib/weeklyLimit.js');
@@ -240,6 +240,25 @@ exports.handler = async (event) => {
         if (e) return error('Competition not found');
         if (data.status !== 'active') return error('This competition is not currently active');
         return json(data);
+      }
+
+      // What an invite link points to, so someone joining can see the team
+      // before they sign up. Only names and the buy-in, nothing private.
+      case 'get_team_preview': {
+        const code = String(payload.teamCode || '').trim().toUpperCase();
+        if (!/^[A-Z0-9]{4,10}$/.test(code)) return error('Team code not found.');
+        const { data: team } = await supabase
+          .from('teams')
+          .select('team_name, competitions(name, buy_in, status)')
+          .eq('team_code', code)
+          .maybeSingle();
+        if (!team) return error('Team code not found. Please check and try again.');
+        const comp = Array.isArray(team.competitions) ? team.competitions[0] : team.competitions;
+        return json({
+          teamName: team.team_name,
+          competitionName: comp?.name || null,
+          buyIn: comp?.buy_in ?? null,
+        });
       }
 
       case 'delete_competition': {
@@ -660,6 +679,7 @@ exports.handler = async (event) => {
           deposit_paid: false,
         });
         if (memberErr) return error(memberErr.message);
+        await notifyJoinRequest(supabase, team.id, userId);
 
         return json({ teamName: team.team_name, teamCode: team.team_code, teamId: team.id, competitionName: team.competitions?.name || null });
       }
