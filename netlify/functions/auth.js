@@ -3,6 +3,7 @@ const { createClient } = require('@supabase/supabase-js');
 const { isUUID, isString, isEmail, isDate } = require('./validate');
 const { corsHeaders, rateLimit, bearerToken, safeEqual } = require('./security');
 const { ageOn } = require('../../src/lib/auTime.js');
+const { seasonState } = require('../../src/lib/season.js');
 const { notifyJoinRequest } = require('./lib/push');
 
 // Verify the caller's Supabase access token and return their auth user, or null.
@@ -109,6 +110,25 @@ const resolveUserTeams = async (userId) => {
   return allMemberships;
 };
 
+// Check the team part of a sign-up BEFORE any account is made, so a taken
+// name or a wrong code never leaves a half-made account behind.
+// Returns { compId } or { error }.
+async function checkTeamSetup({ teamName, teamCode, competitionCode }) {
+  if (teamName) {
+    if (!competitionCode) return { error: 'Please choose the competition your team is entering.' };
+    const { data: comp } = await supabase.from('competitions').select('id, status, start_date, weeks').eq('code', String(competitionCode).toUpperCase()).maybeSingle();
+    if (!comp || seasonState(comp).over) return { error: 'That competition isn’t taking new teams. Please choose another one.' };
+    const { data: nameDup } = await supabase.from('teams').select('id').ilike('team_name', String(teamName).trim()).eq('competition_id', comp.id).maybeSingle();
+    if (nameDup) return { error: `Team name "${String(teamName).trim()}" is already taken in this competition. Please choose a different name.` };
+    return { compId: comp.id };
+  }
+  if (teamCode) {
+    const { data: team } = await supabase.from('teams').select('id').eq('team_code', String(teamCode).trim().toUpperCase()).maybeSingle();
+    if (!team) return { error: 'Team code not found. Please check it with your captain.' };
+  }
+  return {};
+}
+
 // Create a new team (captain) or request to join one by code, for a user who
 // has just been created. Shared by phone sign-up and Google/Apple sign-up.
 // Returns { team } or { error }.
@@ -118,9 +138,10 @@ async function setUpTeam(user, { firstName, lastName, cleanPhone, teamName, team
   if (teamName) {
     let compId = null;
     if (competitionCode) {
-      const { data: comp } = await supabase.from('competitions').select('id').eq('code', competitionCode).eq('status', 'active').maybeSingle();
+      const { data: comp } = await supabase.from('competitions').select('id').eq('code', String(competitionCode).toUpperCase()).eq('status', 'active').maybeSingle();
       compId = comp?.id || null;
     }
+    if (!compId) return { error: 'Please choose the competition your team is entering.' };
     const { randomBytes } = require('crypto');
     const CODE_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
     const genTeamCode = () => {
@@ -271,7 +292,10 @@ exports.handler = async (event) => {
 
       // Check phone not already registered
       const { data: existing } = await supabase.from('users').select('id').eq('phone', cleanPhone).maybeSingle();
-      if (existing) return { statusCode: 400, headers: HEADERS, body: JSON.stringify({ error: 'Mobile number already registered.' }) };
+      if (existing) return { statusCode: 400, headers: HEADERS, body: JSON.stringify({ error: 'That mobile number already has a Punting Club account. Log in with your mobile and password instead.' }) };
+
+      const teamCheck = await checkTeamSetup({ teamName, teamCode, competitionCode });
+      if (teamCheck.error) return { statusCode: 400, headers: HEADERS, body: JSON.stringify({ error: teamCheck.error }) };
 
       // Create Supabase auth user using phone-derived email (consistent with login)
       const { data: signUpData, error: signUpError } = await sessionClient().auth.signUp({
@@ -376,6 +400,8 @@ exports.handler = async (event) => {
       // person should log in with it instead (we don't merge accounts silently).
       const { data: phoneTaken } = await supabase.from('users').select('id').eq('phone', cleanPhone).maybeSingle();
       if (phoneTaken) return fail('That mobile number already has a Punting Club account. Log in with your mobile and password instead.', 409);
+      const teamCheck = await checkTeamSetup({ teamName, teamCode, competitionCode });
+      if (teamCheck.error) return fail(teamCheck.error);
 
       const { data: user, error: userError } = await supabase.from('users').insert({
         id:            authUser.id,

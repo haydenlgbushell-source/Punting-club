@@ -407,6 +407,7 @@ export default function PuntingClub() {
   const handleCreateAdditionalTeam = async (e) => {
     e.preventDefault();
     if (!createTeamForm.teamName.trim()) { setCreateTeamError('Please enter a team name.'); return; }
+    if (!createTeamForm.competitionCode) { setCreateTeamError('Please choose the competition your team is entering.'); return; }
     setCreateTeamLoading(true);
     setCreateTeamError(null);
     try {
@@ -428,6 +429,8 @@ export default function PuntingClub() {
       let prevSess = {};
       try { prevSess = JSON.parse(localStorage.getItem('pc_session') || '{}'); } catch(_) {}
       try { localStorage.setItem('pc_session', JSON.stringify({ user: currentUser, teamId: team.id, teamCode: team.team_code, teamName: team.team_name, role: 'captain', competitionCode: newCompCode || currentUser.competitionCode, token: prevSess.token || null, refreshToken: prevSess.refreshToken || null, allTeamIds: updatedAllTeamIds })); } catch(_) {}
+      // Reload competitions so the new team shows in the switcher and on the ladder.
+      apiGetActiveCompetitions().then(c => setActiveCompetitions(c || [])).catch(() => {});
       setShowCreateTeamModal(false);
       setCreateTeamForm({ teamName: '', competitionCode: '', buyInMode: 'split' });
       setActiveNav('team');
@@ -533,6 +536,7 @@ export default function PuntingClub() {
     if (age === null) { setApiError('Please enter your date of birth.'); return; }
     if (age < 18) { setApiError('You must be 18 or over to join Punting Club.'); return; }
     if (signupMode === 'create' && !formData.teamName?.trim()) { setApiError('Please enter a team name.'); return; }
+    if (signupMode === 'create' && !formData.competitionCode) { setApiError('Please choose the competition your team is entering.'); return; }
     if (signupMode === 'join'   && !formData.teamCode?.trim()) { setApiError('Please enter a team code.'); return; }
 
     setApiLoading(true);
@@ -3691,7 +3695,7 @@ export default function PuntingClub() {
             {signupMode === 'create' && (
               <div className="space-y-2">
                 <label className="block text-xs font-semibold text-brand-700">
-                  Competition <span className="text-slate-500 font-normal">(optional)</span>
+                  Competition *
                 </label>
                 {/* Public competitions dropdown */}
                 {openCompetitions(activeCompetitions).filter(c => !c.is_private).length > 0 && (
@@ -3700,7 +3704,7 @@ export default function PuntingClub() {
                     onChange={e => { setFormData(p => ({...p, competitionCode: e.target.value})); setPrivateCompLookup(null); setPrivateCompLookupError(null); }}
                     className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-brand-500/50"
                   >
-                    <option value="">— Select a public competition —</option>
+                    <option value="">— Choose a competition —</option>
                     {openCompetitions(activeCompetitions).filter(c => !c.is_private).map(c => (
                       <option key={c.code} value={c.code}>
                         {c.name} · {c.pub} · {c.weeks}wks · ${c.buy_in?.toLocaleString()} buy-in
@@ -4095,7 +4099,7 @@ export default function PuntingClub() {
           <div className="bg-white text-slate-900 border border-brand-500/40 rounded-2xl w-full max-w-md shadow-2xl">
             {/* Header */}
             <div className="flex items-center justify-between px-6 py-4 border-b border-gray-300">
-              <h2 className="text-lg font-bold text-slate-900">{teamModalTab === 'create' ? 'Enter Another Competition' : 'Join a Team'}</h2>
+              <h2 className="text-lg font-bold text-slate-900">{teamModalTab === 'create' ? 'Start a Team' : 'Join a Team'}</h2>
               <button onClick={() => { setShowCreateTeamModal(false); setPrivateCompLookup(null); setPrivateCompLookupError(null); }} className="text-slate-500 hover:text-slate-900"><X className="w-5 h-5" /></button>
             </div>
 
@@ -4128,13 +4132,13 @@ export default function PuntingClub() {
                   />
                   {currentUser?.teamName && (
                     <p className="text-xs text-slate-500 mt-1">
-                      Must match your existing team name. <button type="button" className="text-brand-700 hover:underline" onClick={() => setCreateTeamForm(p => ({ ...p, teamName: currentUser.teamName }))}>{currentUser.teamName}</button>
+                      Pick a new name, or reuse your old one: <button type="button" className="text-brand-700 hover:underline" onClick={() => setCreateTeamForm(p => ({ ...p, teamName: currentUser.teamName }))}>{currentUser.teamName}</button>
                     </p>
                   )}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-brand-700 mb-1">Competition <span className="text-slate-500 font-normal">(optional)</span></label>
+                  <label className="block text-xs font-semibold text-brand-700 mb-1">Competition *</label>
                   {openCompetitions(activeCompetitions).filter(c => !c.is_private).length > 0 ? (
                     <>
                       <select
@@ -4142,7 +4146,7 @@ export default function PuntingClub() {
                         onChange={e => { setCreateTeamForm(p => ({ ...p, competitionCode: e.target.value, privateCompCode: '' })); setPrivateCompLookup(null); setPrivateCompLookupError(null); }}
                         className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-brand-500/50"
                       >
-                        <option value="">— No competition (register team only) —</option>
+                        <option value="">— Choose a competition —</option>
                         {openCompetitions(activeCompetitions).filter(c => !c.is_private).map(c => (
                           <option key={c.code} value={c.code}>
                             {c.name} · {c.pub} · {c.weeks}wks · ${c.buy_in?.toLocaleString()} buy-in
