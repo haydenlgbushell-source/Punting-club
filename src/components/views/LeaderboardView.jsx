@@ -185,7 +185,7 @@ const LeaderboardView = () => {
           {enrichedLeaderboardTeams.map((team, idx) => {
             const isMe = isLoggedIn && team.team === myTeamName;
             const currentWeek = currentWeekNum + 1;
-            const weekBet = team.bets.find(b => b.weekNumber === currentWeek) || null;
+            const weekBet = team.bets.find(b => b.weekNumber === currentWeek && !b.rejected) || null;
             const rowId = team.id || idx;
             const isOpen = selectedTeamIdx === rowId;
             const computedStatus = getComputedStatus(weekBet);

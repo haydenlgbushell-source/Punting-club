@@ -316,6 +316,8 @@ const MyTeamView = ({
                     ? { amount: `−${bet.stake}`, label: 'Lost', cls: 'text-red-700' }
                     : status === 'void'
                     ? { amount: bet.stake, label: 'Refunded', cls: 'text-slate-500' }
+                    : status === 'rejected'
+                    ? { amount: '$0', label: 'Rejected', cls: 'text-slate-500' }
                     : { amount: bet.stake, label: status === 'in_progress' ? 'Live' : 'Pending', cls: 'text-slate-500' };
                   return (
                     <li key={key}>

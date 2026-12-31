@@ -990,9 +990,10 @@ exports.handler = async (event) => {
               .sort((a, b) => (b.week_number || 0) - (a.week_number || 0));
 
             const totalWon = sortedBets.reduce((sum, b) => sum + (b.actual_return || 0), 0);
-            const weekBet  = sortedBets.find(b => b.week_number === currentWeek);
+            // A rejected bet never counts: not as this week's bet, not in the form line.
+            const weekBet  = sortedBets.find(b => b.week_number === currentWeek && !b.rejected);
             const weekHistory = Array.from({ length: currentWeek - 1 }, (_, i) => {
-              const wb = sortedBets.find(b => b.week_number === i + 1);
+              const wb = sortedBets.find(b => b.week_number === i + 1 && !b.rejected);
               return STATUS_SHORT[wb?.overall_status] || '–';
             });
             return { ...team, bets: sortedBets, totalWon, totalWonFormatted: `$${(totalWon / 100).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, memberCount, currentWeekBet: weekBet || null, weekHistory };

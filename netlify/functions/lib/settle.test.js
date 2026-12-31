@@ -146,3 +146,23 @@ test('settleRun: two bets on one match get their own results; pause_turn resumes
     global.fetch = realFetch;
   }
 });
+
+test('settleRun: a bet whose stored result is behind its legs is caught up, with no search', async () => {
+  const bets = [
+    // A lost leg while other legs wait for an admin: the multi has lost.
+    { id: 'b9', overall_status: 'pending', bet_legs: [
+      { id: 'l91', leg_number: 1, status: 'lost', event: 'A v B' },
+      { id: 'l92', leg_number: 2, status: 'pending', needs_review: true, event: 'C v D' },
+    ] },
+  ];
+  const sb = fakeSupabase(bets);
+  const realFetch = global.fetch;
+  global.fetch = async () => { throw new Error('no search expected'); };
+  try {
+    const summary = await S.settleRun({ supabase: sb, apiKey: 'k', log: () => {} });
+    assert.equal(summary.betsUpdated, 1);
+    assert.deepEqual(sb.updates.bets[0].payload, { overall_status: 'lost' });
+  } finally {
+    global.fetch = realFetch;
+  }
+});
