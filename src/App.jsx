@@ -24,6 +24,7 @@ import {
   apiSubmitBet, apiGetAllBets, apiUpdateBetResult, apiUpdateBetLeg, apiRejectBet, apiCorrectBet, apiJoinExistingTeam, apiGetTeamPreview,
   apiGetLeaderboard, apiGetAllUsers, apiUpdateKyc, apiDeleteUser, apiGetAuditLog, apiUpdateCompetition,
   apiCreateAdditionalTeam, apiGetAllCompetitions,
+  apiSetAnyoneCanBet,
   apiRequestCompetition, apiGetCompetitionRequests, apiUpdateCompetitionRequest, apiGetCompetitionByCode,
   apiGetAdminNotifications, apiMarkNotificationRead, apiMarkAllNotificationsRead,
   apiUpdateProfile, apiChangePassword, apiAdminResetPassword, apiOAuthStatus, apiOAuthRegister,
@@ -120,6 +121,7 @@ export default function PuntingClub() {
     .map(({ user_id, name }) => ({ user_id, name }));
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [showOrderModal, setShowOrderModal] = useState(false);
+  const [anyoneCanBetSaved, setAnyoneCanBetSaved] = useState({}); // teamId → value just saved by the captain
   const [teamFinalised, setTeamFinalised] = useState(false);
   const [showFinaliseModal, setShowFinaliseModal] = useState(false);
   const [depositPerMember, setDepositPerMember] = useState(null); // calculated on finalise
@@ -1663,7 +1665,23 @@ export default function PuntingClub() {
     return calcCurrentWeek(comp.start_date) - 1; // 0-indexed for betting order rotation
   })();
   const currentWeekBettorIdx = currentWeekNum;
-  const currentBettor = bettingOrder[currentWeekBettorIdx % Math.max(1, bettingOrder.length)]?.name || null;
+  // Teams can skip the rotation: then nobody has "a turn" and anyone with
+  // betting rights places the week's bet.
+  const anyoneCanBet = !!(viewedMyTeam?.id && viewedMyTeam.id in anyoneCanBetSaved
+    ? anyoneCanBetSaved[viewedMyTeam.id]
+    : viewedMyTeam?.anyone_can_bet);
+  const currentBettor = anyoneCanBet ? null : (bettingOrder[currentWeekBettorIdx % Math.max(1, bettingOrder.length)]?.name || null);
+  const saveAnyoneCanBet = async (value) => {
+    const teamId = viewedMyTeam?.id || currentTeamId;
+    if (!teamId) return;
+    try {
+      await apiSetAnyoneCanBet(teamId, value);
+      setAnyoneCanBetSaved(m => ({ ...m, [teamId]: value }));
+      showToast(value ? 'Anyone in the team can now bet each week.' : 'Back to taking turns each week.', 'success');
+    } catch (e) {
+      showToast(`Could not change how your team bets: ${e.message}`, 'error');
+    }
+  };
   // Invites are for the team on screen, which may not be the user's first team.
   const inviteCode = (isLoggedIn && viewedMyTeam?.team_code) || currentUser?.teamCode || '';
   const shareableLink = `${typeof window !== 'undefined' ? window.location.origin : 'https://puntingclub.com'}/?join=${inviteCode}`;
@@ -1755,7 +1773,7 @@ export default function PuntingClub() {
     // Leaderboard / team data
     leaderboardTeams, enrichedLeaderboardTeams, teamMembers,
     myTeamName, myTeamData, myBetBudget, allDepositsConfirmed, currentWeekNum, nextWedCutoff,
-    currentBettor, currentWeekBettorIdx,
+    currentBettor, currentWeekBettorIdx, anyoneCanBet,
     // Result checking
     lastChecked, resultLog,
     // Team actions
@@ -3780,9 +3798,21 @@ export default function PuntingClub() {
 
       {/* BETTING ORDER */}
       {showOrderModal && (
-        <Modal title="Betting Order" onClose={() => setShowOrderModal(false)}>
+        <Modal title="How your team bets" onClose={() => setShowOrderModal(false)}>
           <div className="p-5 space-y-4">
-            <p className="text-slate-600 text-sm">Set the rotation order for who places the bet each week. Use the arrows to reorder.</p>
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="How your team bets">
+              {[[false, 'Take turns', 'One person bets each week, in order'], [true, 'Anyone can bet', 'Whoever is free places the bet']].map(([v, title, sub]) => (
+                <button key={title} type="button" role="radio" aria-checked={anyoneCanBet === v} onClick={() => { if (anyoneCanBet !== v) saveAnyoneCanBet(v); }}
+                  className={`text-left rounded-xl border p-3 transition-colors ${anyoneCanBet === v ? 'border-brand-700 bg-brand-50 ring-1 ring-brand-700' : 'border-gray-300 bg-white hover:bg-gray-50'}`}>
+                  <span className="block text-sm font-bold text-slate-900">{title}</span>
+                  <span className="block text-xs text-slate-500 mt-0.5">{sub}</span>
+                </button>
+              ))}
+            </div>
+            {anyoneCanBet ? (
+              <p className="text-slate-600 text-sm">Anyone with betting rights can place the team's bet each week, up to the weekly limit. Teammates are told when a bet goes in.</p>
+            ) : (<>
+            <p className="text-slate-600 text-sm">Set the order for who places the bet each week. Use the arrows to reorder.</p>
             <div className="space-y-2">
               {bettingOrder.map((entry, i) => (
                 <div key={entry.user_id} className="flex items-center gap-3 bg-gray-50 border border-gray-300 rounded-lg px-3 py-2.5">
@@ -3799,6 +3829,7 @@ export default function PuntingClub() {
               <strong className="text-brand-700">Note:</strong> Only members with "Can Bet" permission will appear. Change roles in the Members section.
             </div>
             <button onClick={async () => { try { await apiSaveBettingOrder(currentTeamId, bettingOrder.map(e => e.user_id)); showToast('Betting order saved!', 'success'); setShowOrderModal(false); } catch(e) { showToast(`Could not save the betting order: ${e.message}`, 'error'); } }} className="w-full bg-brand-700 hover:bg-brand-600 text-white font-bold py-2.5 rounded-xl text-sm">Save Order</button>
+            </>)}
           </div>
         </Modal>
       )}

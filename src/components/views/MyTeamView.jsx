@@ -22,7 +22,7 @@ const MyTeamView = ({
     activeCompetitions, effectiveViewedCode, switchViewedCompetition,
     teamsInViewedComp, viewedMyTeam, switchViewedTeam, userCompetitions,
     teamMembers, myTeamName, myTeamData, myBetBudget, allDepositsConfirmed,
-    currentWeekNum, currentWeekBettorIdx, nextWedCutoff,
+    currentWeekNum, currentWeekBettorIdx, anyoneCanBet, nextWedCutoff,
     setShowBetAnalyzer, setShowLoginModal,
     approveMember, rejectMember, toggleDepositPaid, updateMemberRole,
     unfinaliseTeam, shareBet,
@@ -39,13 +39,16 @@ const MyTeamView = ({
   const compName = activeCompetitions.find(c => c.code === effectiveViewedCode)?.name || effectiveViewedCode || '';
 
   // This week's turn and the rest of the order, from real bets.
-  const turns = upcomingTurns(bettingOrder, currentWeekBettorIdx, nextWedCutoff, thisWeekBets.length > 0);
-  const bettor = turns[0] || null;
+  // With "anyone can bet" there are no turns: everyone with betting rights is up.
+  const turns = anyoneCanBet ? [] : upcomingTurns(bettingOrder, currentWeekBettorIdx, nextWedCutoff, thisWeekBets.length > 0);
+  const bettor = anyoneCanBet ? { name: '', week: currentWeekBettorIdx + 1, anyone: true } : (turns[0] || null);
   const bettorMember = bettor ? teamMembers.find(m => m.user_id === bettor.user_id) : null;
-  const bettorIsMe = !!bettor && bettor.user_id === currentUser?.id;
+  const me = teamMembers.find(m => m.user_id === currentUser?.id);
+  const iCanBet = !!me && me.role !== 'pending' && me.role !== 'view-only' && (me.can_bet || me.canBet);
+  const bettorIsMe = !!bettor && (bettor.anyone ? iCanBet : bettor.user_id === currentUser?.id);
   const betIn = thisWeekBets.length > 0;
   const limitUsed = myBetBudget && myBetBudget.leftCents <= 0;
-  const remindHref = bettor && !bettorIsMe && !betIn && closesIn
+  const remindHref = bettor && !bettor.anyone && !bettorIsMe && !betIn && closesIn
     ? whatsappUrl(remindMessage({ name: bettor.name, teamName: myTeamName, url: `${window.location.origin}/?nav=team` }), bettorMember?.users?.phone)
     : null;
   const shortDate = (d) => (d ? formatAuDate(d) : '');
@@ -162,7 +165,7 @@ const MyTeamView = ({
               Week {bettor.week}{nextWedCutoff ? ` · closes ${formatAuDateTime(nextWedCutoff).replace(':00', '').replace(' pm', 'pm').replace(' am', 'am')}` : ''}
             </p>
             <h2 id="this-week" className="relative font-display text-3xl font-extrabold leading-tight mt-1.5">
-              {betIn ? "This week's bet is in" : bettorIsMe ? 'Your turn to bet' : `${firstName(bettor.name)}'s turn to bet`}
+              {betIn ? "This week's bet is in" : bettor.anyone ? 'Anyone can bet this week' : bettorIsMe ? 'Your turn to bet' : `${firstName(bettor.name)}'s turn to bet`}
             </h2>
             <p className="relative text-sm text-brand-100 mt-0.5">
               {[myBetBudget ? budgetHeadline(myBetBudget) : null, betIn ? `${thisWeekBets.length} bet${thisWeekBets.length === 1 ? '' : 's'} placed` : closesIn ? `closes in ${closesIn}` : 'bets are closed'].filter(Boolean).join(' · ')}
@@ -237,6 +240,17 @@ const MyTeamView = ({
               </div>
             </div>
             <button onClick={() => setShowFinaliseModal(true)} className="flex-shrink-0 bg-brand-700 hover:bg-brand-600 text-white px-3 py-2 rounded-lg text-xs font-bold whitespace-nowrap">Finalise Team</button>
+          </div>
+        )}
+
+        {/* No rotation: say so, and let the captain switch back */}
+        {anyoneCanBet && (
+          <div className="flex items-center gap-3 bg-white border border-gray-200 rounded-2xl px-4 sm:px-5 py-3.5 mb-4">
+            <div className="min-w-0 flex-1">
+              <h3 className="font-display text-xs font-bold uppercase tracking-[0.12em] text-slate-500">How we bet</h3>
+              <p className="text-sm text-slate-900 font-semibold mt-0.5">Anyone in the team can bet, no turns</p>
+            </div>
+            {viewedRole === 'captain' && <button onClick={() => setShowOrderModal(true)} className="text-slate-500 hover:text-brand-700 text-xs font-semibold flex items-center gap-1"><Edit3 className="w-3 h-3" />Change</button>}
           </div>
         )}
 
