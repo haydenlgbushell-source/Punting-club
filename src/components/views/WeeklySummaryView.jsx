@@ -5,6 +5,7 @@ import { useApp } from '../../context/AppContext.jsx';
 import { Page, PageHeader, Card } from '../ui.jsx';
 import { weekResults } from '../../lib/weekResults.js';
 import { weekStartDate } from '../../lib/auTime.js';
+import { seasonState, seasonLabel } from '../../lib/season.js';
 
 const money = (c) => `$${(c / 100).toLocaleString('en-AU', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
@@ -21,14 +22,16 @@ const WeeklySummaryView = () => {
   } = useApp();
 
   const comp = activeCompetitions.find(c => c.code === effectiveViewedCode);
-  const thisWeek = currentWeekNum + 1;
-  const lastFinished = Math.max(1, thisWeek - 1);
+  // Once the season is over, stop at its last week (every week is finished).
+  const over = seasonState(comp).over;
+  const thisWeek = over && comp?.weeks ? comp.weeks : currentWeekNum + 1;
+  const lastFinished = over ? thisWeek : Math.max(1, thisWeek - 1);
   const [week, setWeek] = useState(lastFinished);
   // Jump to the latest finished week when the competition or the week changes.
   useEffect(() => { setWeek(lastFinished); }, [lastFinished, effectiveViewedCode]);
 
   const { rows, stats } = weekResults(leaderboardTeams, week);
-  const isCurrent = week === thisWeek;
+  const isCurrent = !over && week === thisWeek;
   const weeks = Array.from({ length: Math.max(1, thisWeek) }, (_, i) => i + 1);
   const startLabel = comp?.start_date ? weekStartDate(comp.start_date, week) : null;
 
@@ -43,7 +46,7 @@ const WeeklySummaryView = () => {
   return (
     <Page>
       <PageHeader
-        eyebrow={[comp?.name, comp?.weeks ? `Week ${thisWeek} of ${comp.weeks}` : null].filter(Boolean).join(' · ')}
+        eyebrow={[comp?.name, seasonLabel(comp)].filter(Boolean).join(' · ')}
         title="Results"
       />
 
@@ -65,7 +68,7 @@ const WeeklySummaryView = () => {
             key={w} role="tab" aria-selected={w === week} onClick={() => setWeek(w)}
             className={`flex-shrink-0 rounded-full px-3.5 py-1.5 text-sm font-semibold border transition-colors ${w === week ? 'bg-brand-800 border-brand-800 text-white' : 'bg-white border-gray-200 text-slate-700 hover:border-brand-300'}`}
           >
-            {w === thisWeek ? 'This week' : `Wk ${w}`}
+            {w === thisWeek && !over ? 'This week' : `Wk ${w}`}
           </button>
         ))}
         {startLabel && <span className="hidden sm:inline ml-auto pl-2 text-xs text-slate-500 whitespace-nowrap">Week of {startLabel}</span>}

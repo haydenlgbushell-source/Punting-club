@@ -314,7 +314,8 @@ exports.handler = async (event) => {
 
       case 'update_competition_status': {
         const { id, status, adminRole } = payload;
-        const statusErr = isEnum(status, ['active', 'pending', 'completed', 'cancelled']);
+        // 'closed' is what the admin Close button sends and what older comps already use.
+        const statusErr = isEnum(status, ['active', 'pending', 'closed', 'completed', 'cancelled']);
         if (statusErr) return error(`Invalid status. ${statusErr}`);
         const { data, error: e } = await supabase.from('competitions').update({ status }).eq('id', id).select().single();
         if (e) return error(e.message);
@@ -716,6 +717,7 @@ exports.handler = async (event) => {
         // be bypassed). Limits come from the competition; default $50.
         const { data: teamRow } = await supabase.from('teams').select('competition_id, competitions(*)').eq('id', teamId).maybeSingle();
         const comp = teamRow?.competitions || null;
+        if (comp && seasonState(comp).over) return error('This competition has finished, so it isn’t taking bets any more.', 409);
         const since = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString();
         const { data: recent } = await supabase.from('bets')
           .select('id, stake, submitted_at, overall_status, bet_legs(selection)')
