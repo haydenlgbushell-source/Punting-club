@@ -1545,7 +1545,7 @@ export default function PuntingClub() {
   const shareBet = async (bet) => {
     const statusLabel = (() => {
       const st = betStatus(bet.legs, bet.overallStatus);
-      return { won: '✅ WON', lost: '❌ LOST', void: '↩️ REFUNDED', in_progress: 'LIVE', pending: '⏳ PENDING' }[st] || st.toUpperCase();
+      return { won: '✅ WON', lost: '❌ LOST', void: '↩️ REFUNDED', rejected: 'REJECTED', in_progress: 'LIVE', pending: '⏳ PENDING' }[st] || st.toUpperCase();
     })();
     const legsText = (bet.legs || []).map((l, i) =>
       `  ${i + 1}. ${l.selection}${l.market ? ` (${l.market})` : ''} @ ${l.odds}${l.status && l.status !== 'pending' ? ` — ${l.status.toUpperCase()}` : ''}`

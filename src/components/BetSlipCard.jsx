@@ -33,12 +33,12 @@ const BetSlipCard = ({ bet, compact = false, onCheckBet, isChecking }) => {
   const allWon         = status === 'won';
   const estimatedReturn = bet.estimatedReturn || bet.return || 'N/A';
   const settledValue   = bet.actualReturn || estimatedReturn;
-  const payoutValue    = status === 'lost' ? '$0.00' : (status === 'won' || status === 'void') ? settledValue : estimatedReturn;
-  const payoutLabel    = allWon ? (bet.returnReduced ? 'WINNINGS (VOID LEG)' : 'WINNINGS') : status === 'void' ? 'REFUND' : 'POTENTIAL';
+  const payoutValue    = status === 'lost' || status === 'rejected' ? '$0.00' : (status === 'won' || status === 'void') ? settledValue : estimatedReturn;
+  const payoutLabel    = allWon ? (bet.returnReduced ? 'WINNINGS (VOID LEG)' : 'WINNINGS') : status === 'void' ? 'REFUND' : status === 'rejected' ? 'NOT COUNTED' : 'POTENTIAL';
   const payoutColor    = allWon ? '#22c55e' : status === 'lost' ? '#ef4444' : '#94a3b8';
 
-  const titleText  = allWon ? 'WINNER!' : status === 'lost' ? 'BUST' : status === 'void' ? 'REFUNDED' : status === 'in_progress' ? 'LIVE' : 'PENDING';
-  const titleColor = allWon ? '#16a34a' : status === 'lost' ? '#dc2626' : status === 'void' ? '#ca8a04' : '#0d9488';
+  const titleText  = allWon ? 'WINNER!' : status === 'rejected' ? 'REJECTED' : status === 'lost' ? 'BUST' : status === 'void' ? 'REFUNDED' : status === 'in_progress' ? 'LIVE' : 'PENDING';
+  const titleColor = allWon ? '#16a34a' : status === 'lost' || status === 'rejected' ? '#dc2626' : status === 'void' ? '#ca8a04' : '#0d9488';
   const cardBorder = allWon ? '#22c55e66' : status === 'lost' ? '#ef444466' : status === 'void' ? '#eab30866' : status === 'in_progress' ? '#f9731666' : '#cbd5e1';
   const cardBg     = allWon ? '#f0fdf4' : status === 'lost' ? '#fef2f2' : status === 'void' ? '#fffbeb' : status === 'in_progress' ? '#fff7ed' : '#ffffff';
 
