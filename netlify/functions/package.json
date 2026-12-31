@@ -3,6 +3,7 @@
   "type": "commonjs",
   "dependencies": {
     "@supabase/supabase-js": "^2.39.0",
-    "web-push": "^3.6.7"
+    "web-push": "^3.6.7",
+    "passkit-generator": "^3.7.2"
   }
 }

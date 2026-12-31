@@ -116,6 +116,10 @@ export const apiUpdateMember      = (teamId, userId, updates) => call('data', { 
 export const apiSetAnyoneCanBet   = (teamId, anyoneCanBet) => call('data', { action: 'set_anyone_can_bet', teamId, anyoneCanBet });
 export const apiSaveBettingOrder  = (teamId, orderedUserIds) => call('data', { action: 'save_betting_order', teamId, orderedUserIds });
 
+// ── APPLE WALLET ─────────────────────────────────────────────
+export const apiWalletAvailable  = ()       => call('data', { action: 'wallet_available' });
+export const apiWalletPassLink   = (teamId) => call('data', { action: 'wallet_pass_link', teamId });
+
 // ── BETS ─────────────────────────────────────────────────────
 export const apiSubmitBet      = (payload)              => call('data', { action: 'submit_bet', ...payload });
 export const apiGetTeamBets    = (teamId, weekNumber)   => call('data', { action: 'get_team_bets', teamId, weekNumber });

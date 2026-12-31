@@ -51,6 +51,13 @@
   to = "/.netlify/functions/check-results"
   status = 200
 
+# Apple Wallet card download and Apple's web service (netlify/functions/wallet.js)
+[[redirects]]
+  from = "/wallet/*"
+  to = "/.netlify/functions/wallet/:splat"
+  status = 200
+  force = true
+
 [[redirects]]
   from = "/*"
   to = "/index.html"

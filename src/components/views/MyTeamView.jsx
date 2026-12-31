@@ -10,6 +10,7 @@ import { formatAuDate, formatAuDateTime } from '../../lib/auTime.js';
 import { upcomingTurns, firstName, joinNames, ordinal } from '../../lib/bettingOrder.js';
 import { useCountdown } from '../ui.jsx';
 import { budgetHeadline } from '../BetBudget.jsx';
+import AddToWalletButton from '../AddToWalletButton.jsx';
 
 const MyTeamView = ({
   teamFinalised, depositPerMember,
@@ -212,6 +213,9 @@ const MyTeamView = ({
             </div>
           ))}
         </div>
+
+        {/* Apple Wallet bet card (iPhone only, once Wallet is set up) */}
+        {isLoggedIn && me && me.role !== 'pending' && viewedMyTeam?.id && <AddToWalletButton teamId={viewedMyTeam.id} />}
 
         {/* Deposits: who owes what. The captain sees this in "Needs you" instead. */}
         {unpaidMembers.length > 0 && !(viewedRole === 'captain' && showMoney) && (
