@@ -7,6 +7,8 @@ const { isUUID, isEnum, isString, isPositiveInt, isPositiveFloat, sanitizeUpdate
 const { corsHeaders, bearerToken, verifyAdminToken, triggerInternal } = require('./security');
 const { overallFromLegs } = require('./lib/settle');
 const { notifyBetPlaced, notifyBetsWon, notifyJoinRequest } = require('./lib/push');
+const { walletReady, walletConfig, downloadToken } = require('./lib/wallet');
+const { refreshCards } = require('./lib/wallet-service');
 const { betStatus, betReturn, STATUS_SHORT } = require('../../src/lib/betMath.js');
 const { weekAt } = require('../../src/lib/auTime.js');
 const { weeklyBudget } = require('../../src/lib/weeklyLimit.js');
@@ -827,6 +829,7 @@ exports.handler = async (event) => {
 
         // Tell the rest of the team (never blocks or fails the bet).
         await notifyBetPlaced(supabase, bet);
+        await refreshCards(supabase, { teamIds: [teamId] });
 
         return json(bet);
       }
@@ -858,6 +861,7 @@ exports.handler = async (event) => {
         const { data, error: e } = await supabase.from('bets').update({ overall_status: overallStatus }).eq('id', betId).select('*, teams(team_name)').single();
         if (e) return error(e.message);
         if (overallStatus === 'won' && before?.overall_status !== 'won') await notifyBetsWon(supabase, [betId]);
+        await refreshCards(supabase, { betIds: [betId] });
         await addAudit(adminRole, `Bet ${overallStatus}`, `${data.teams?.team_name} — ${betId}`, `Result set to ${overallStatus}`);
         return json(data);
       }
@@ -884,6 +888,7 @@ exports.handler = async (event) => {
             await supabase.from('bets').update({ overall_status: overall }).eq('id', data.bet_id);
             if (overall === 'won') await notifyBetsWon(supabase, [data.bet_id]);
           }
+          await refreshCards(supabase, { betIds: [data.bet_id] });
         }
         if (adminRole) await addAudit(adminRole, 'Leg Override', `${data.bets?.teams?.team_name} — ${data.selection}`, `Status → ${status}${resultNote ? ': ' + resultNote : ''}`);
         return json(data);
@@ -893,6 +898,7 @@ exports.handler = async (event) => {
         const { betId, reason, adminRole } = payload;
         const { data, error: e } = await supabase.from('bets').update({ overall_status: 'rejected', rejection_reason: reason }).eq('id', betId).select('*, teams(team_name)').single();
         if (e) return error(e.message);
+        await refreshCards(supabase, { betIds: [betId] });
         await addAudit(adminRole, 'Bet Rejected', `${data.teams?.team_name}`, reason);
         return json(data);
       }
@@ -904,8 +910,36 @@ exports.handler = async (event) => {
         const update = { [field]: field === 'stake' || field === 'estimated_return' ? Math.round(parseFloat(String(value).replace(/[^0-9.]/g,'')) * 100) : value };
         const { data, error: e } = await supabase.from('bets').update({ ...update, flagged: false }).eq('id', betId).select('*, teams(team_name)').single();
         if (e) return error(e.message);
+        await refreshCards(supabase, { betIds: [betId] });
         await addAudit(adminRole, 'Bet Corrected', `${data.teams?.team_name} — ${betId}`, `${field} → ${value}`);
         return json(data);
+      }
+
+      // ══════════════════════════════════════════════════════
+      //  APPLE WALLET (bet card; see lib/wallet.js)
+      // ══════════════════════════════════════════════════════
+
+      case 'wallet_available': {
+        return json({ available: walletReady() });
+      }
+
+      // A team member asks for their card: make (or reuse) it and return a
+      // short-lived download link the phone can open.
+      case 'wallet_pass_link': {
+        const { teamId } = payload;
+        if (!walletReady()) return error('Apple Wallet is not set up yet.', 404);
+        const actor = await getAuthUser(event);
+        if (!actor) return error('Please log in again.', 401);
+        if (isUUID(teamId) !== null) return error('Invalid team.');
+        const membership = await getMembership(actor.id, teamId);
+        if (!membership || membership.role === 'pending') return error('Only members of this team can add its card.', 403);
+        let { data: row } = await supabase.from('wallet_passes').select('serial_number').eq('user_id', actor.id).eq('team_id', teamId).maybeSingle();
+        if (!row) {
+          const { data: made, error: e } = await supabase.from('wallet_passes').insert({ user_id: actor.id, team_id: teamId }).select('serial_number').single();
+          if (e) return error(e.message);
+          row = made;
+        }
+        return json({ url: `/wallet/download?t=${encodeURIComponent(downloadToken(walletConfig().secret, row.serial_number))}` });
       }
 
       // ══════════════════════════════════════════════════════

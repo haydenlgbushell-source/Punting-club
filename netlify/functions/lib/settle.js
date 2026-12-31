@@ -41,6 +41,7 @@ const DELAYS = {
 const { zonedToUtcMs, todayInTz } = require('../../../src/lib/auTime.js');
 const { storedOverallStatus } = require('../../../src/lib/betMath.js');
 const { notifyBetsWon } = require('./push');
+const { refreshCards } = require('./wallet-service');
 
 function daysApart(a, b) {
   const ta = Date.parse(`${String(a).slice(0, 10)}T00:00:00Z`);
@@ -588,6 +589,8 @@ async function settleRun({ supabase, apiKey, betId = null, log = console.log }) 
     }
   }
   if (newlyWon.length) await notifyBetsWon(supabase, newlyWon, { log: L });
+  // Wallet cards: legs tick off quietly; the result alert fires when a bet settles.
+  if (touchedBets.size) await refreshCards(supabase, { betIds: [...touchedBets], log: L });
 
   if (flagged.length) {
     await supabase.from('admin_notifications').insert({

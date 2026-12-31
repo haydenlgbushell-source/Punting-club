@@ -7,6 +7,7 @@
 const { createClient } = require('@supabase/supabase-js');
 const { isInternalCall } = require('./security');
 const { settleRun } = require('./lib/settle');
+const { refreshCards } = require('./lib/wallet-service');
 
 exports.handler = async (event) => {
   if (!isInternalCall(event)) {
@@ -31,5 +32,8 @@ exports.handler = async (event) => {
   } catch (err) {
     console.error('[check-results-bg] Unexpected error:', err.stack || err);
   }
+  // Every few hours: redraw every Wallet card so the new week (Wednesday
+  // midday) and ladder moves show up. Only changed cards are pushed.
+  if (!betId) await refreshCards(supabase, { all: true, log: (m) => console.log(`[check-results-bg] ${m}`) });
   return { statusCode: 200 };
 };
