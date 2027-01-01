@@ -10,7 +10,7 @@ const { notifyBetPlaced, notifyBetsWon, notifyJoinRequest, notifyBetRejected } =
 const { betStatus, betReturn, STATUS_SHORT } = require('../../src/lib/betMath.js');
 const { weekAt, weekBoundsMs } = require('../../src/lib/auTime.js');
 const { weeklyBudget } = require('../../src/lib/weeklyLimit.js');
-const { seasonState } = require('../../src/lib/season.js');
+const { seasonState, seasonStartLabel } = require('../../src/lib/season.js');
 const PAYOUT_STRUCTURES = ['winner_takes_all', 'top2', 'top3']; // see src/lib/jackpot.js
 
 // What each admin login may do. The owner may do everything.
@@ -835,6 +835,7 @@ exports.handler = async (event) => {
         const { data: teamRow } = await supabase.from('teams').select('competition_id, competitions(*)').eq('id', teamId).maybeSingle();
         const comp = teamRow?.competitions || null;
         if (comp && seasonState(comp).over) return error('This competition has finished, so it isn’t taking bets any more.', 409);
+        if (comp && seasonState(comp).notStarted) return error(`The season hasn’t started yet. Betting opens ${seasonStartLabel(comp)}.`, 409);
         const since = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString();
         const { data: recent } = await supabase.from('bets')
           .select('id, stake, submitted_at, overall_status, bet_legs(selection)')

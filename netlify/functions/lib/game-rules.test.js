@@ -83,3 +83,14 @@ test('an empty max teams box means no limit', async () => {
   const r = await call({ action: 'create_additional_team', userId: BOB, teamName: 'Bob Unlimited', competitionCode: 'OPEN02' }, `tok_${BOB}`);
   assert.equal(r.status, 200);
 });
+
+test('bets are refused before the season starts', async () => {
+  const future = new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10);
+  const CF = '90000000-0000-4000-8000-000000000001', TF = '90000000-0000-4000-8000-000000000002';
+  fake.DB.tables.competitions.push({ id: CF, code: 'SOON01', name: 'Soon', status: 'active', start_date: future, weeks: 32, buy_in: 1000 });
+  fake.DB.tables.teams.push({ id: TF, team_code: 'SOON11', team_name: 'Early Birds', captain_id: ANN, competition_id: CF });
+  fake.DB.tables.team_members.push({ id: '90000000-0000-4000-8000-000000000003', team_id: TF, user_id: ANN, role: 'captain', can_bet: true });
+  const r = await call({ action: 'submit_bet', teamId: TF, betType: 'single', stake: 1000, combinedOdds: 2, estimatedReturn: 2000, legs: [{ legNumber: 1, selection: "X", odds: 2 }] }, `tok_${ANN}`);
+  assert.equal(r.status, 409);
+  assert.match(r.body.error, /hasn’t started/);
+});
