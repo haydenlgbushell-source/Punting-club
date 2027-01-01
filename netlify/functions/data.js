@@ -13,6 +13,20 @@ const { weeklyBudget } = require('../../src/lib/weeklyLimit.js');
 const { seasonState } = require('../../src/lib/season.js');
 const PAYOUT_STRUCTURES = ['winner_takes_all', 'top2', 'top3']; // see src/lib/jackpot.js
 
+// What each admin login may do. The owner may do everything.
+const ADMIN_READS = new Set(['get_all_competitions', 'get_all_teams', 'get_all_users', 'get_all_bets', 'get_audit_log', 'get_competition_requests', 'get_admin_notifications']);
+const ADMIN_ROLE_ACTIONS = {
+  // Campaign manager: bets, players' ID checks and passwords, teams.
+  campaign: new Set(['get_all_competitions', 'get_all_teams', 'get_all_users', 'get_all_bets', 'get_audit_log', 'get_admin_notifications',
+    'update_team', 'update_bet_result', 'update_bet_leg', 'reject_bet', 'correct_bet', 'trigger_results_check',
+    'update_kyc', 'update_user', 'admin_reset_password', 'add_audit', 'mark_notification_read', 'mark_all_notifications_read']),
+  // Pub admin: competitions and the ladder. No player details.
+  pub_admin: new Set(['get_all_competitions', 'get_all_teams', 'get_competition_requests', 'get_admin_notifications',
+    'create_competition', 'update_competition_request', 'update_competition', 'update_competition_status', 'advance_week', 'generate_recap',
+    'add_audit', 'mark_notification_read', 'mark_all_notifications_read']),
+};
+const adminMayDo = (role, action) => role === 'owner' || !!ADMIN_ROLE_ACTIONS[role]?.has(action);
+
 const supabase = createClient(
   process.env.SUPABASE_URL,
   process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -70,20 +84,6 @@ const denyTeamRead = (access, error, { allowPending = false } = {}) => {
   if (access === 'pending' && allowPending) return null;
   return error('Only members of this team can see its details.', 403);
 };
-
-// What each admin login may do. The owner may do everything.
-const ADMIN_READS = new Set(['get_all_competitions', 'get_all_teams', 'get_all_users', 'get_all_bets', 'get_audit_log', 'get_competition_requests', 'get_admin_notifications']);
-const ADMIN_ROLE_ACTIONS = {
-  // Campaign manager: bets, players' ID checks and passwords, teams.
-  campaign: new Set(['get_all_competitions', 'get_all_teams', 'get_all_users', 'get_all_bets', 'get_audit_log', 'get_admin_notifications',
-    'update_team', 'update_bet_result', 'update_bet_leg', 'reject_bet', 'correct_bet', 'trigger_results_check',
-    'update_kyc', 'update_user', 'admin_reset_password', 'add_audit', 'mark_notification_read', 'mark_all_notifications_read']),
-  // Pub admin: competitions and the ladder. No player details.
-  pub_admin: new Set(['get_all_competitions', 'get_all_teams', 'get_competition_requests', 'get_admin_notifications',
-    'create_competition', 'update_competition_request', 'update_competition', 'update_competition_status', 'advance_week', 'generate_recap',
-    'add_audit', 'mark_notification_read', 'mark_all_notifications_read']),
-};
-const adminMayDo = (role, action) => role === 'owner' || !!ADMIN_ROLE_ACTIONS[role]?.has(action);
 
 exports.handler = async (event) => {
   const HEADERS = corsHeaders(event);
