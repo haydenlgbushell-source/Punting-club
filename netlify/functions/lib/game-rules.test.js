@@ -77,3 +77,9 @@ test('joining an open team still works', async () => {
 test('an admin result must be a real result', async () => {
   assert.equal((await call({ action: 'update_bet_result', betId: BET, overallStatus: 'wonn', adminToken })).status, 400);
 });
+
+test('an empty max teams box means no limit', async () => {
+  t.competitions.push({ id: id('c', 3), code: 'OPEN02', name: 'Open 2', status: 'active', start_date: '2026-12-02', weeks: 32, max_teams: 0 });
+  const r = await call({ action: 'create_additional_team', userId: BOB, teamName: 'Bob Unlimited', competitionCode: 'OPEN02' }, `tok_${BOB}`);
+  assert.equal(r.status, 200);
+});

@@ -149,7 +149,8 @@ exports.handler = async (event) => {
           code, name, pub, status,
           weeks:      parseInt(weeks) || 8,
           buy_in:     parseInt(String(buyIn).replace(/[^0-9]/g, '')) || 1000,
-          max_teams:  parseInt(maxTeams) || 20,
+          // 0 = no limit (the box was left empty).
+          max_teams:  String(maxTeams ?? '').trim() === '' ? 0 : (parseInt(maxTeams) || 0),
           start_date: startDate || null,
           end_date:   endDate   || null,
           jackpot:    0,
@@ -334,7 +335,7 @@ exports.handler = async (event) => {
         if (name)                updates.name       = name.trim();
         if (pub)                 updates.pub        = pub.trim();
         if (buyIn)               updates.buy_in     = parseInt(String(buyIn).replace(/[^0-9]/g, '')) || undefined;
-        if (maxTeams)            updates.max_teams  = parseInt(maxTeams) || undefined;
+        if (maxTeams !== undefined && maxTeams !== null) updates.max_teams = parseInt(maxTeams) || 0; // empty = no limit
         if (startDate)           updates.start_date = startDate;
         if (endDate)             updates.end_date   = endDate;
         if (weeksCalc && weeksCalc > 0) updates.weeks = weeksCalc;
