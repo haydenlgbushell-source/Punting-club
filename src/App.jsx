@@ -22,7 +22,7 @@ import {
   apiGetAllTeams, apiUpdateTeam, apiDeleteTeam, apiFinaliseTeam,
   apiGetTeamMembers, apiApproveMember, apiRejectMember, apiUpdateMember, apiSaveBettingOrder, apiReopenTeam,
   apiSubmitBet, apiGetAllBets, apiUpdateBetResult, apiUpdateBetLeg, apiRejectBet, apiCorrectBet, apiJoinExistingTeam, apiGetTeamPreview,
-  apiGetLeaderboard, apiGetAllUsers, apiUpdateKyc, apiDeleteUser, apiGetAuditLog, apiUpdateCompetition,
+  apiGetLeaderboard, apiGetAllUsers, apiUpdateKyc, apiDeleteUser, apiSetUserActive, apiGetAuditLog, apiUpdateCompetition,
   apiCreateAdditionalTeam, apiGetAllCompetitions, apiGetTeam,
   apiSetAnyoneCanBet,
   apiRequestCompetition, apiGetCompetitionRequests, apiUpdateCompetitionRequest, apiGetCompetitionByCode,
@@ -1252,9 +1252,24 @@ export default function PuntingClub() {
       showToast(`Password reset failed: ${err.message}`, 'error');
     }
   };
+  const setUserActive = async (userId, active) => {
+    const u = adminUsers.find(x => x.id === userId);
+    const msg = active
+      ? `Switch ${u?.name || 'this account'} back on?\n\nThey can log in and bet again.`
+      : `Switch off ${u?.name || 'this account'}?\n\nThey can't log in or bet, and they come out of their team's betting order. Their bets and team history stay. You can switch them back on at any time.`;
+    if (!window.confirm(msg)) return;
+    try {
+      await apiSetUserActive(userId, active, adminToken);
+      setAdminUsers(prev => prev.map(x => x.id === userId ? { ...x, active } : x));
+      showToast(active ? 'Account switched back on' : 'Account switched off', 'success');
+    } catch (err) {
+      showToast(err.message || 'Could not change the account', 'error');
+    }
+  };
+
   const deleteUser = async (userId) => {
     const u = adminUsers.find(x => x.id === userId);
-    if (!window.confirm(`Delete user "${u?.name || userId}" (${u?.phone || ''})?\n\nThis will permanently remove their account so they can re-register. This cannot be undone.`)) return;
+    if (!window.confirm(`Delete user "${u?.name || userId}" (${u?.phone || ''})?\n\nOnly for accounts with no bets and no team to captain, such as a duplicate sign-up. This removes the account for good so they can register again. To stop someone playing, use Switch off instead.`)) return;
     try {
       await apiDeleteUser(userId, adminToken);
       setAdminUsers(prev => prev.filter(x => x.id !== userId));
@@ -2678,7 +2693,7 @@ export default function PuntingClub() {
                                 <p className="font-bold text-sm">{u.name}</p>
                                 <StatusPill s={u.kyc} />
                                 <span className="bg-brand-500/10 border border-brand-500/20 text-brand-700 text-xs px-1.5 py-0.5 rounded capitalize">{u.role}</span>
-                                {!u.active && <span className="text-red-700 text-xs font-bold">Suspended</span>}
+                                {!u.active && <span className="text-red-700 text-xs font-bold">Switched off</span>}
                                 {u.flagged && <span className="text-red-700 text-xs">🚩</span>}
                               </div>
                               <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-0.5 text-xs text-slate-500">
@@ -2700,6 +2715,9 @@ export default function PuntingClub() {
                                 <button onClick={() => setKycStatus(u.phone,'pending')} className="bg-brand-500/10 border border-brand-500/20 text-brand-700 px-2.5 py-1 rounded-lg text-xs">Re-review</button>
                               )}
                               <button onClick={() => resetPassword(u.phone)} className="bg-brand-500/10 border border-brand-500/20 text-brand-700 px-2.5 py-1 rounded-lg text-xs">Reset Pwd</button>
+                              {adminUser?.role === 'owner' && (
+                                <button onClick={() => setUserActive(u.id, !u.active)} className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${u.active ? 'bg-amber-50 border-amber-300 text-amber-800' : 'bg-green-50 border-green-300 text-green-800'}`}>{u.active ? 'Switch off' : 'Switch on'}</button>
+                              )}
                               {adminUser?.role === 'owner' && (
                                 <button onClick={() => deleteUser(u.id)} className="bg-red-900/30 border border-red-700/40 text-red-500 hover:text-red-800 hover:bg-red-900/50 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all">🗑 Delete</button>
                               )}

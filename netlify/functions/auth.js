@@ -447,6 +447,7 @@ exports.handler = async (event) => {
       const { data: user, error: userErr } = await supabase.from('users').select('*').eq('phone', cleanPhone).maybeSingle();
       if (userErr) return { statusCode: 500, headers: HEADERS, body: JSON.stringify({ error: userErr.message }) };
       if (!user) return { statusCode: 401, headers: HEADERS, body: JSON.stringify({ error: 'User profile not found. Please contact support.' }) };
+      if (user.active === false) return { statusCode: 403, headers: HEADERS, body: JSON.stringify({ error: 'This account has been switched off. Ask the club if you think that’s a mistake.' }) };
 
       // Step 3: Resolve teams
       const teams = await resolveUserTeams(user.id);

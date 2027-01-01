@@ -135,6 +135,7 @@ export const apiUpdateKyc    = (userId, kycStatus, adminToken) => call('data', {
 export const apiAdminResetPassword = (userId, adminToken) => call('data', { action: 'admin_reset_password', userId, adminToken });
 export const apiUpdateUser   = (userId, updates, adminToken)   => call('data', { action: 'update_user', userId, updates, adminToken });
 export const apiDeleteUser   = (userId, adminToken)            => call('data', { action: 'delete_user', userId, adminToken });
+export const apiSetUserActive = (userId, active, adminToken)   => call('data', { action: 'set_user_active', userId, active, adminToken });
 export const apiGetAuditLog  = (limit, adminToken)       => call('data', { action: 'get_audit_log', limit, adminToken });
 export const apiAddAudit     = (adminToken, action, target, detail) => call('data', { action: 'add_audit', adminToken, action, target, detail });
 export const apiGetAdminNotifications    = (adminToken, unreadOnly = false) => call('data', { action: 'get_admin_notifications', adminToken, unreadOnly });
