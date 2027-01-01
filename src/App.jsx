@@ -771,6 +771,16 @@ export default function PuntingClub() {
   // runs every 3 hours, and admins can trigger a run via "Update Scores"
   // (triggerResultsCheck). Browsers never call the settler directly.
 
+  // The competition list depends on who is logged in (private competitions and
+  // invite codes only come back for your own teams), so reload it when that changes.
+  const signedInKey = isLoggedIn ? `${currentUser?.id || ''}:${(currentUser?.allTeamIds || []).join(',')}:${currentUser?.teamId || ''}` : '';
+  const firstSignedInKey = useRef(true);
+  useEffect(() => {
+    if (firstSignedInKey.current) { firstSignedInKey.current = false; return; }
+    leaderboardFetchedAt.current = {}; // the ladder shows more of your own team once you're in
+    apiGetActiveCompetitions().then(c => setActiveCompetitions(c || [])).catch(() => {});
+  }, [signedInKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // ── LOAD DATA ON MOUNT ─────────────────────────────────────────────────────
   useEffect(() => {
     // Load active competitions for signup dropdown

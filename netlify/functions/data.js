@@ -71,6 +71,22 @@ const denyTeamRead = (access, error, { allowPending = false } = {}) => {
   return error('Only members of this team can see its details.', 403);
 };
 
+// The teams the caller is on: { approved: Set of team ids (captain/member/view-only),
+// any: Set including ones they've only asked to join }. Empty when logged out.
+const callerTeams = async (event) => {
+  const out = { approved: new Set(), any: new Set(), loggedIn: false };
+  const actor = await getAuthUser(event);
+  if (!actor) return out;
+  out.loggedIn = true;
+  const { data: rows } = await supabase.from('team_members').select('team_id, role').eq('user_id', actor.id);
+  (rows || []).forEach(r => { out.any.add(r.team_id); if (r.role !== 'pending') out.approved.add(r.team_id); });
+  const { data: led } = await supabase.from('teams').select('id').eq('captain_id', actor.id);
+  (led || []).forEach(t => { out.any.add(t.id); out.approved.add(t.id); });
+  return out;
+};
+const isAdminPayload = (payload) => { try { verifyAdminToken(payload.adminToken); return true; } catch (_) { return false; } };
+const firstName = (full) => (String(full || '').trim().split(/\s+/)[0] || null);
+
 exports.handler = async (event) => {
   const HEADERS = corsHeaders(event);
   const json  = (data, status = 200) => ({ statusCode: status, headers: HEADERS, body: JSON.stringify(data) });
@@ -121,8 +137,16 @@ exports.handler = async (event) => {
         // anyone_can_bet comes from migration 20261231000000; fall back if it isn't applied yet.
         if (e && /anyone_can_bet/.test(e.message || '')) ({ data, error: e } = await activeComps('id, team_name, team_code, status'));
         if (e) return error(e.message);
-        // Add live team count to each competition
-        const enriched = (data || []).map(c => ({ ...c, team_count: c.teams?.length || 0 }));
+        // Private competitions are only listed for people with a team in them, and a
+        // team's invite code is only sent to people on that team (PR: logic check gap 1).
+        const mine = await callerTeams(event);
+        const enriched = (data || [])
+          .filter(c => !c.is_private || (c.teams || []).some(t => mine.any.has(t.id)))
+          .map(c => ({
+            ...c,
+            teams: (c.teams || []).map(t => (mine.approved.has(t.id) ? t : { ...t, team_code: undefined })),
+            team_count: c.teams?.length || 0,
+          }));
         return json(enriched);
       }
 
@@ -942,12 +966,22 @@ exports.handler = async (event) => {
 
       case 'get_leaderboard': {
         const { competitionId, startDate } = payload;
+        if (isUUID(competitionId) !== null) return error('Invalid competition.');
+        // Who is asking decides how much of each team they see: their own teams in
+        // full, other teams by name and results only (first names, no invite codes).
+        const admin = isAdminPayload(payload);
+        const mine = admin ? null : await callerTeams(event);
+        const { data: compRow } = await supabase.from('competitions').select('id, is_private').eq('id', competitionId).maybeSingle();
+        if (!compRow) return error('Competition not found.', 404);
         const { data, error: e } = await supabase
           .from('teams')
           .select(`id, team_name, team_code, status, finalised, team_members(user_id, role, users(first_name, last_name)), bets(id, overall_status, stake, estimated_return, week_number, bet_type, combined_odds, flagged, submitted_at, submitted_by, bet_legs(*))`)
           .eq('competition_id', competitionId)
           .neq('status', 'suspended');
         if (e) return error(e.message);
+        if (compRow.is_private && !admin && !(data || []).some(t => mine.any.has(t.id))) {
+          return error(mine.loggedIn ? 'This is a private competition.' : 'Please log in to see this competition.', mine.loggedIn ? 403 : 401);
+        }
 
         const currentWeek = payload.currentWeek || 1;
 
@@ -965,7 +999,9 @@ exports.handler = async (event) => {
                 memberNameMap[m.user_id] = `${m.users.first_name || ''} ${m.users.last_name || ''}`.trim() || 'Member';
               }
             });
-            const memberCount = team.team_members?.length || 0;
+            // Join requests aren't members yet.
+            const memberCount = (team.team_members || []).filter(m => m.role !== 'pending').length;
+            const full = admin || mine.approved.has(team.id);
 
             // Sort bets newest week first so bets[0] in the frontend is always current
             const sortedBets = (team.bets || [])
@@ -976,7 +1012,8 @@ exports.handler = async (event) => {
                   ? calcWeekFromTimestamp(b.submitted_at, startDate)
                   : (b.week_number || 1),
                 // Attach submitter's name from team members lookup
-                submitted_by_name: b.submitted_by ? (memberNameMap[b.submitted_by] || null) : null,
+                submitted_by_name: b.submitted_by ? ((full ? memberNameMap[b.submitted_by] : firstName(memberNameMap[b.submitted_by])) || null) : null,
+                submitted_by: full ? b.submitted_by : undefined,
                 // Re-derive status from legs so it's always accurate (shared rules)
                 overall_status: betStatus(b.bet_legs, b.overall_status || 'pending'),
                 // Rejected bets don't count towards the weekly limit (see submit_bet)
@@ -996,7 +1033,9 @@ exports.handler = async (event) => {
               const wb = sortedBets.find(b => b.week_number === i + 1 && !b.rejected);
               return STATUS_SHORT[wb?.overall_status] || '–';
             });
-            return { ...team, bets: sortedBets, totalWon, totalWonFormatted: `$${(totalWon / 100).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, memberCount, currentWeekBet: weekBet || null, weekHistory };
+            // Other teams: no member list and no invite code.
+            const shown = full ? team : { ...team, team_members: undefined, team_code: undefined };
+            return { ...shown, bets: sortedBets, totalWon, totalWonFormatted: `$${(totalWon / 100).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, memberCount, currentWeekBet: weekBet || null, weekHistory };
           })
           .sort((a, b) => b.totalWon - a.totalWon)
           .map((team, i) => ({ ...team, rank: i + 1 }));
