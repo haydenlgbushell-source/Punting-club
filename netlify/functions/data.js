@@ -13,6 +13,20 @@ const { weeklyBudget } = require('../../src/lib/weeklyLimit.js');
 const { seasonState } = require('../../src/lib/season.js');
 const PAYOUT_STRUCTURES = ['winner_takes_all', 'top2', 'top3']; // see src/lib/jackpot.js
 
+// What each admin login may do. The owner may do everything.
+const ADMIN_READS = new Set(['get_all_competitions', 'get_all_teams', 'get_all_users', 'get_all_bets', 'get_audit_log', 'get_competition_requests', 'get_admin_notifications']);
+const ADMIN_ROLE_ACTIONS = {
+  // Campaign manager: bets, players' ID checks and passwords, teams.
+  campaign: new Set(['get_all_competitions', 'get_all_teams', 'get_all_users', 'get_all_bets', 'get_audit_log', 'get_admin_notifications',
+    'update_team', 'update_bet_result', 'update_bet_leg', 'reject_bet', 'correct_bet', 'trigger_results_check',
+    'update_kyc', 'update_user', 'admin_reset_password', 'add_audit', 'mark_notification_read', 'mark_all_notifications_read']),
+  // Pub admin: competitions and the ladder. No player details.
+  pub_admin: new Set(['get_all_competitions', 'get_all_teams', 'get_competition_requests', 'get_admin_notifications',
+    'create_competition', 'update_competition_request', 'update_competition', 'update_competition_status', 'advance_week', 'generate_recap',
+    'add_audit', 'mark_notification_read', 'mark_all_notifications_read']),
+};
+const adminMayDo = (role, action) => role === 'owner' || !!ADMIN_ROLE_ACTIONS[role]?.has(action);
+
 const supabase = createClient(
   process.env.SUPABASE_URL,
   process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -118,6 +132,12 @@ exports.handler = async (event) => {
         payload.adminRole = claims.role; // verified server-side role overrides any client value
       } catch (err) {
         return error(err.message, err.status || 401);
+      }
+      // Each admin login only reaches its own part of the panel (mirrors canAdmin in App.jsx).
+      // A list it can't see comes back empty; a change it can't make is refused.
+      if (!adminMayDo(payload.adminRole, action)) {
+        if (ADMIN_READS.has(action)) return json([]);
+        return error('Your admin login can’t do that.', 403);
       }
     }
 
@@ -367,10 +387,22 @@ exports.handler = async (event) => {
         if (dollarsToCents(weeklyLimit)) updates.weekly_limit_cents = dollarsToCents(weeklyLimit);
         if (finalWeekLimit !== undefined) updates.final_week_limit_cents = dollarsToCents(finalWeekLimit) || null;
         if (payoutStructure !== undefined) updates.payout_structure = payoutStructure || null;
+        const { data: beforeComp } = await supabase.from('competitions').select('start_date, buy_in').eq('id', id).maybeSingle();
+        const { data: compTeams } = await supabase.from('teams').select('id, finalised').eq('competition_id', id);
+        const teamIdsInComp = (compTeams || []).map(t => t.id);
+        // Moving the start date moves every bet already placed into a different week
+        // (ladder, Results, money left). Ask the admin to confirm first.
+        if (beforeComp && updates.start_date && String(updates.start_date).slice(0, 10) !== String(beforeComp.start_date || '').slice(0, 10) && !payload.confirmMoveWeeks && teamIdsInComp.length) {
+          const { count: betCount } = await supabase.from('bets').select('id', { count: 'exact', head: true }).in('team_id', teamIdsInComp);
+          if (betCount) return json({ error: `Changing the start date moves all ${betCount} bets already placed into different weeks on the ladder and Results. Saved match reports keep their old week numbers.`, code: 'confirm_move_weeks', betCount }, 409);
+        }
         const { data, error: e } = await supabase.from('competitions').update(updates).eq('id', id).select().single();
         if (e) return error(e.message);
         await addAudit(adminRole, 'Competition Updated', data.name, Object.keys(updates).join(', '));
-        return json(data);
+        // Teams that finalised their deposit split at the old buy-in need to re-finalise.
+        const buyInChanged = beforeComp && updates.buy_in && updates.buy_in !== beforeComp.buy_in;
+        const refinalise = buyInChanged ? (compTeams || []).filter(t => t.finalised).length : 0;
+        return json({ ...data, finalisedAtOldBuyIn: refinalise });
       }
 
       case 'advance_week': {
@@ -443,6 +475,10 @@ exports.handler = async (event) => {
           // Explicitly filter so only this team's members are returned
           team_members: (membersByTeam[t.id] || []).filter(m => m.team_id === t.id),
         }));
+        // A pub admin sees teams, not players' mobile numbers.
+        if (payload.adminRole === 'pub_admin') {
+          return json(result.map(t => ({ ...t, users: t.users ? { ...t.users, phone: undefined } : null, team_members: stripPhones(t.team_members) })));
+        }
         return json(result);
       }
 
@@ -505,7 +541,7 @@ exports.handler = async (event) => {
       case 'approve_member': {
         const { teamId, userId } = payload;
         const adminRole = getAdminRole(payload);
-        if (!adminRole) {
+        if (!adminMayDo(adminRole, 'update_team')) {
           const actor = await getAuthUser(event);
           if (!actor) return error('Please log in again.', 401);
           if (!(await isTeamCaptain(actor.id, teamId))) return error('Only the team captain or an admin can approve members.', 403);
@@ -521,7 +557,7 @@ exports.handler = async (event) => {
       case 'reject_member': {
         const { teamId, userId } = payload;
         const adminRole = getAdminRole(payload);
-        if (!adminRole) {
+        if (!adminMayDo(adminRole, 'update_team')) {
           const actor = await getAuthUser(event);
           if (!actor) return error('Please log in again.', 401);
           if (!(await isTeamCaptain(actor.id, teamId))) return error('Only the team captain or an admin can remove members.', 403);
@@ -1071,12 +1107,13 @@ exports.handler = async (event) => {
           .from('team_members')
           .select('user_id, role, deposit_paid, can_bet, teams(id, team_name, team_code)')
           .in('user_id', userIds);
+        // Every team each person is on (someone can be on several).
         const membershipMap = {};
-        (memberships || []).forEach(m => { membershipMap[m.user_id] = m; });
+        (memberships || []).forEach(m => { (membershipMap[m.user_id] = membershipMap[m.user_id] || []).push(m); });
 
         const result = users.map(u => ({
           ...u,
-          team_members: membershipMap[u.id] ? [membershipMap[u.id]] : [],
+          team_members: membershipMap[u.id] || [],
         }));
         return json(result);
       }

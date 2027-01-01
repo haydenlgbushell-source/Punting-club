@@ -68,6 +68,7 @@ const call = async (endpoint, payload) => {
     const msg = typeof data.error === 'string' ? data.error : data.error?.message;
     const err = new Error(msg || `API error ${res.status}`);
     err.status = res.status;
+    if (data.code) err.code = data.code;
     throw err;
   }
   return data;
