@@ -127,7 +127,7 @@ export default function PuntingClub() {
   const [showFinaliseModal, setShowFinaliseModal] = useState(false);
   const [depositPerMember, setDepositPerMember] = useState(null); // calculated on finalise
   const [showCreateComp, setShowCreateComp] = useState(false);
-  const [newComp, setNewComp] = useState({ name:'', pub:'', buyIn:'$1,000', maxTeams:'20', startDate:'', endDate:'', isPrivate: false, payoutStructure:'winner_takes_all' });
+  const [newComp, setNewComp] = useState({ name:'', pub:'', buyIn:'$1,000', maxTeams:'', startDate:'', endDate:'', isPrivate: false, payoutStructure:'winner_takes_all' });
   const [phoneError, setPhoneError] = useState('');
 
   // Competition request (public home page)
@@ -929,6 +929,8 @@ export default function PuntingClub() {
   const teamPreviewCard = teamPreview && teamPreview.code === previewCode ? (
     teamPreview.error
       ? <p className="text-red-700 text-xs mt-1">✗ {teamPreview.error}</p>
+      : teamPreview.seasonFinished
+      ? <p className="text-red-700 text-xs mt-1">✗ {teamPreview.teamName}'s season has finished, so it isn't taking new members.</p>
       : (
         <div className="bg-brand-50 border border-brand-200 rounded-xl px-3.5 py-3">
           <p className="text-xs font-semibold text-brand-700">You're asking to join</p>
@@ -2900,7 +2902,7 @@ export default function PuntingClub() {
                         <div className="bg-white border border-brand-500/30 rounded-xl p-5 space-y-3">
                           <h3 className="font-bold text-brand-700">Create New Competition</h3>
                           <div className="grid sm:grid-cols-2 gap-3">
-                            {[['Competition Name','name','text','RSL Summer Cup'],['Pub / Club Name','pub','text','RSL Club Sydney'],['Buy-In Amount','buyIn','text','$1,000'],['Max Teams','maxTeams','number','20'],['Start Date','startDate','date',''],['End Date','endDate','date','']].map(([l,k,t,p]) => (
+                            {[['Competition Name','name','text','RSL Summer Cup'],['Pub / Club Name','pub','text','RSL Club Sydney'],['Buy-In Amount','buyIn','text','$1,000'],['Max Teams','maxTeams','number','Leave empty for no limit'],['Start Date','startDate','date',''],['End Date','endDate','date','']].map(([l,k,t,p]) => (
                               <div key={k}>
                                 <label className="block text-xs font-semibold text-brand-700 mb-1">{l}</label>
                                 <input type={t} value={newComp[k]} onChange={e => setNewComp(prev => ({...prev, [k]: e.target.value}))} className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-brand-500/50 placeholder-slate-400" placeholder={p} />
@@ -2955,7 +2957,7 @@ export default function PuntingClub() {
                           </div>
                           <div className="flex gap-3">
                             <button onClick={() => setShowCreateComp(false)} className="flex-1 border border-gray-300 text-slate-600 py-2 rounded-lg text-sm">Cancel</button>
-                            <button onClick={async () => { await createCompetition(newComp); setShowCreateComp(false); setNewComp({ name:'', pub:'', buyIn:'$1,000', maxTeams:'20', startDate:'', endDate:'', isPrivate: false, payoutStructure:'winner_takes_all' }); }} className="flex-1 bg-brand-700 hover:bg-brand-600 text-white font-bold py-2 rounded-lg text-sm">Create Competition</button>
+                            <button onClick={async () => { await createCompetition(newComp); setShowCreateComp(false); setNewComp({ name:'', pub:'', buyIn:'$1,000', maxTeams:'', startDate:'', endDate:'', isPrivate: false, payoutStructure:'winner_takes_all' }); }} className="flex-1 bg-brand-700 hover:bg-brand-600 text-white font-bold py-2 rounded-lg text-sm">Create Competition</button>
                           </div>
                         </div>
                       )}
@@ -3028,7 +3030,7 @@ export default function PuntingClub() {
                         {adminComps.map(c => {
                           const registeredTeams = c.teams || [];
                           const teamCount = registeredTeams.length || c.team_count || c.teams_count || 0;
-                          const maxTeams  = c.max_teams || c.maxTeams || 20;
+                          const maxTeams  = c.max_teams || c.maxTeams || 0; // 0 = no limit
                           const buyIn     = c.buy_in ? `$${Number(c.buy_in).toLocaleString()}` : c.buyIn || '$1,000';
                           const compKey   = c.code || c.id;
                           const showTeams = expandedCompId === compKey;
@@ -3054,7 +3056,7 @@ export default function PuntingClub() {
                                   <div className="mt-2">
                                     <div className="flex items-center justify-between mb-1">
                                       <span className="text-xs text-slate-600 font-semibold flex items-center gap-1">
-                                        <Users className="w-3 h-3" /> {teamCount} / {maxTeams} teams registered
+                                        <Users className="w-3 h-3" /> {maxTeams ? `${teamCount} / ${maxTeams}` : `${teamCount} (no limit)`} teams registered
                                       </span>
                                       {teamCount > 0 && (
                                         <button onClick={() => setShowTeams(!showTeams)} className="text-xs text-brand-700 hover:text-brand-800">
@@ -3064,7 +3066,7 @@ export default function PuntingClub() {
                                     </div>
                                     <div className="w-full bg-white rounded-full h-1.5">
                                       <div className={`h-1.5 rounded-full transition-all ${c.status === 'active' ? 'bg-green-500' : 'bg-brand-600'}`}
-                                        style={{width: `${Math.min(100, (teamCount / maxTeams) * 100)}%`}} />
+                                        style={{width: maxTeams ? `${Math.min(100, (teamCount / maxTeams) * 100)}%` : '0%'}} />
                                     </div>
                                   </div>
                                 </div>
@@ -3096,7 +3098,7 @@ export default function PuntingClub() {
                                       >✨ Generate Recap</button>
                                     )}
                                     <button onClick={() => { navigator.clipboard?.writeText(`Join ${c.name}! Code: ${c.code}`); showToast('Copied!', 'success'); }} className="bg-brand-500/10 border border-brand-500/20 text-brand-700 px-2.5 py-1 rounded-lg text-xs">📋 Share</button>
-                                    <button onClick={() => { setEditingCompId(editingCompId === c.id ? null : c.id); setEditCompForm({ name: c.name, payoutStructure: c.payout_structure || '', pub: c.pub, buyIn: c.buy_in ? `$${Number(c.buy_in).toLocaleString()}` : '', maxTeams: String(c.max_teams || 20), startDate: c.start_date || '', endDate: c.end_date || '', isPrivate: c.is_private || false, weeklyLimit: c.weekly_limit_cents ? String(c.weekly_limit_cents / 100) : '50', finalWeekLimit: c.final_week_limit_cents ? String(c.final_week_limit_cents / 100) : '' }); }} className="bg-brand-500/10 border border-brand-200 text-brand-700 px-2.5 py-1 rounded-lg text-xs">✏ Edit</button>
+                                    <button onClick={() => { setEditingCompId(editingCompId === c.id ? null : c.id); setEditCompForm({ name: c.name, payoutStructure: c.payout_structure || '', pub: c.pub, buyIn: c.buy_in ? `$${Number(c.buy_in).toLocaleString()}` : '', maxTeams: c.max_teams ? String(c.max_teams) : '', startDate: c.start_date || '', endDate: c.end_date || '', isPrivate: c.is_private || false, weeklyLimit: c.weekly_limit_cents ? String(c.weekly_limit_cents / 100) : '50', finalWeekLimit: c.final_week_limit_cents ? String(c.final_week_limit_cents / 100) : '' }); }} className="bg-brand-500/10 border border-brand-200 text-brand-700 px-2.5 py-1 rounded-lg text-xs">✏ Edit</button>
                                     {adminUser?.role === 'owner' && (
                                       <button
                                         onClick={() => {

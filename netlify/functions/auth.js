@@ -116,15 +116,22 @@ const resolveUserTeams = async (userId) => {
 async function checkTeamSetup({ teamName, teamCode, competitionCode }) {
   if (teamName) {
     if (!competitionCode) return { error: 'Please choose the competition your team is entering.' };
-    const { data: comp } = await supabase.from('competitions').select('id, status, start_date, weeks').eq('code', String(competitionCode).toUpperCase()).maybeSingle();
+    const { data: comp } = await supabase.from('competitions').select('id, status, start_date, weeks, max_teams').eq('code', String(competitionCode).toUpperCase()).maybeSingle();
     if (!comp || seasonState(comp).over) return { error: 'That competition isn’t taking new teams. Please choose another one.' };
+    const max = parseInt(comp.max_teams, 10);
+    if (max > 0) {
+      const { count } = await supabase.from('teams').select('id', { count: 'exact', head: true }).eq('competition_id', comp.id);
+      if ((count || 0) >= max) return { error: 'That competition is full. Ask the venue whether a spot can be opened up.' };
+    }
     const { data: nameDup } = await supabase.from('teams').select('id').ilike('team_name', String(teamName).trim()).eq('competition_id', comp.id).maybeSingle();
     if (nameDup) return { error: `Team name "${String(teamName).trim()}" is already taken in this competition. Please choose a different name.` };
     return { compId: comp.id };
   }
   if (teamCode) {
-    const { data: team } = await supabase.from('teams').select('id').eq('team_code', String(teamCode).trim().toUpperCase()).maybeSingle();
+    const { data: team } = await supabase.from('teams').select('id, competitions(status, start_date, weeks)').eq('team_code', String(teamCode).trim().toUpperCase()).maybeSingle();
     if (!team) return { error: 'Team code not found. Please check it with your captain.' };
+    const tc = Array.isArray(team.competitions) ? team.competitions[0] : team.competitions;
+    if (tc && seasonState(tc).over) return { error: 'This team’s season has finished, so it isn’t taking new members.' };
   }
   return {};
 }

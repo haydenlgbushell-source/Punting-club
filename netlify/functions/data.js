@@ -173,7 +173,8 @@ exports.handler = async (event) => {
           code, name, pub, status,
           weeks:      parseInt(weeks) || 8,
           buy_in:     parseInt(String(buyIn).replace(/[^0-9]/g, '')) || 1000,
-          max_teams:  parseInt(maxTeams) || 20,
+          // 0 = no limit (the box was left empty).
+          max_teams:  String(maxTeams ?? '').trim() === '' ? 0 : (parseInt(maxTeams) || 0),
           start_date: startDate || null,
           end_date:   endDate   || null,
           jackpot:    0,
@@ -277,7 +278,7 @@ exports.handler = async (event) => {
         if (!/^[A-Z0-9]{4,10}$/.test(code)) return error('Team code not found.');
         const { data: team } = await supabase
           .from('teams')
-          .select('team_name, competitions(name, buy_in, status)')
+          .select('team_name, competitions(name, buy_in, status, start_date, weeks)')
           .eq('team_code', code)
           .maybeSingle();
         if (!team) return error('Team code not found. Please check and try again.');
@@ -286,6 +287,7 @@ exports.handler = async (event) => {
           teamName: team.team_name,
           competitionName: comp?.name || null,
           buyIn: comp?.buy_in ?? null,
+          seasonFinished: !!(comp && seasonState(comp).over),
         });
       }
 
@@ -357,7 +359,7 @@ exports.handler = async (event) => {
         if (name)                updates.name       = name.trim();
         if (pub)                 updates.pub        = pub.trim();
         if (buyIn)               updates.buy_in     = parseInt(String(buyIn).replace(/[^0-9]/g, '')) || undefined;
-        if (maxTeams)            updates.max_teams  = parseInt(maxTeams) || undefined;
+        if (maxTeams !== undefined && maxTeams !== null) updates.max_teams = parseInt(maxTeams) || 0; // empty = no limit
         if (startDate)           updates.start_date = startDate;
         if (endDate)             updates.end_date   = endDate;
         if (weeksCalc && weeksCalc > 0) updates.weeks = weeksCalc;
@@ -604,8 +606,9 @@ exports.handler = async (event) => {
         // Any logged-in member may start a team in a running competition.
         if (String(teamName).trim().length > 60) return error('Team name must be 60 characters or fewer.');
         if (!competitionCode) return error('Please choose the competition your team is entering.');
-        const { data: comp } = await supabase.from('competitions').select('id, status, start_date, weeks').eq('code', String(competitionCode).toUpperCase()).maybeSingle();
+        const { data: comp } = await supabase.from('competitions').select('id, status, start_date, weeks, max_teams').eq('code', String(competitionCode).toUpperCase()).maybeSingle();
         if (!comp || seasonState(comp).over) return error('That competition isn’t taking new teams. Please choose another one.');
+        if (await competitionFull(comp)) return error('That competition is full. Ask the venue whether a spot can be opened up.', 409);
         const compId = comp.id;
 
         // Enforce team name uniqueness within competition (case-insensitive)
@@ -688,10 +691,14 @@ exports.handler = async (event) => {
         // Find the team
         const { data: team } = await supabase
           .from('teams')
-          .select('*, competitions(name, code, status)')
+          .select('*, competitions(name, code, status, start_date, weeks)')
           .eq('team_code', teamCode.trim().toUpperCase())
           .maybeSingle();
         if (!team) return error('Team code not found. Please check and try again.');
+        {
+          const tc = Array.isArray(team.competitions) ? team.competitions[0] : team.competitions;
+          if (tc && seasonState(tc).over) return error('This team’s season has finished, so it isn’t taking new members.', 409);
+        }
 
         // Check user isn't already a member (any role)
         const { data: existing } = await supabase
@@ -872,6 +879,9 @@ exports.handler = async (event) => {
 
       case 'update_bet_result': {
         const { betId, overallStatus, adminRole } = payload;
+        // Only results the ladder understands. Rejecting goes through reject_bet (it keeps the reason).
+        const resultErr = isEnum(overallStatus, ['pending', 'in_progress', 'won', 'lost', 'void']);
+        if (resultErr) return error(`Invalid result. ${resultErr}`);
         const { data: before } = await supabase.from('bets').select('overall_status').eq('id', betId).maybeSingle();
         const { data, error: e } = await supabase.from('bets').update({ overall_status: overallStatus }).eq('id', betId).select('*, teams(team_name)').single();
         if (e) return error(e.message);
@@ -898,7 +908,8 @@ exports.handler = async (event) => {
         if (data.bet_id) {
           const { data: siblings } = await supabase.from('bet_legs').select('status').eq('bet_id', data.bet_id);
           const overall = overallFromLegs(siblings || []);
-          if (overall !== data.bets?.overall_status) {
+          // A rejected bet stays rejected: fixing a leg never puts it back on the ladder.
+          if (data.bets?.overall_status !== 'rejected' && overall !== data.bets?.overall_status) {
             await supabase.from('bets').update({ overall_status: overall }).eq('id', data.bet_id);
             if (overall === 'won') await notifyBetsWon(supabase, [data.bet_id]);
           }
@@ -1277,6 +1288,14 @@ const dollarsToCents = (v) => {
   if (v === undefined || v === null || v === '') return null;
   const n = parseFloat(String(v).replace(/[^0-9.]/g, ''));
   return isNaN(n) || n <= 0 ? null : Math.round(n * 100);
+};
+
+// Has this competition reached its maximum number of teams? (No maximum set = never full.)
+const competitionFull = async (comp) => {
+  const max = parseInt(comp?.max_teams, 10);
+  if (!comp?.id || !max || max <= 0) return false;
+  const { count } = await supabase.from('teams').select('id', { count: 'exact', head: true }).eq('competition_id', comp.id);
+  return (count || 0) >= max;
 };
 
 // Helper: add audit log entry
