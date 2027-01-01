@@ -941,14 +941,15 @@ export default function PuntingClub() {
     return {
       id: t.id, name: t.team_name, status: t.status || 'pending',
       captain, captainPhone: t.users?.phone || '',
-      members: members.length,
+      // Join requests aren't members yet (they show under "pending").
+      members: members.filter(m => m.role !== 'pending').length,
       memberList: members.map(m => ({
         userId: m.user_id,
         name: m.users ? `${m.users.first_name} ${m.users.last_name}`.trim() : '',
         role: m.role, phone: m.users?.phone, kyc: m.users?.kyc_status,
         depositPaid: m.deposit_paid, canBet: m.can_bet,
       })),
-      depositsPaid: members.filter(m => m.deposit_paid).length,
+      depositsPaid: members.filter(m => m.role !== 'pending' && m.deposit_paid).length,
       compCode: t.competitions?.code || '', compName: t.competitions?.name || '',
       teamCode: t.team_code,
       createdAt: new Date(t.created_at).toLocaleDateString('en-AU'),
@@ -957,12 +958,15 @@ export default function PuntingClub() {
   };
 
   const mapUser = (u) => {
-    const membership = u.team_members?.[0];
+    // Someone can be on several teams: list them all.
+    const memberships = (u.team_members || []).filter(m => m?.teams);
+    const label = (m) => `${m.teams.team_name}${m.role === 'pending' ? ' (asked to join)' : ''}`;
     return {
       id: u.id, name: `${u.first_name} ${u.last_name}`.trim(), phone: u.phone,
       role: u.role, kyc: u.kyc_status, kyc_status: u.kyc_status,
-      team: membership?.teams?.team_name || '',
-      teamCode: membership?.teams?.team_code || '',
+      team: memberships.map(label).join(', '),
+      teamCode: memberships.map(m => m.teams.team_code).filter(Boolean).join(', '),
+      teamCount: memberships.length,
       dob: u.dob, postcode: u.postcode, active: u.active !== false, flagged: u.flagged || false,
       joinedAt: new Date(u.created_at).toLocaleDateString('en-AU'),
     };
@@ -1195,6 +1199,7 @@ export default function PuntingClub() {
       setAdminTeams(prev => prev.map(t => t.id === teamId ? {
         ...t,
         memberList: t.memberList.map(m => m.userId === userId ? { ...m, role: 'member', canBet: true } : m),
+        members: t.memberList.filter(m => m.userId === userId || m.role !== 'pending').length,
       } : t));
       addAuditEntry(adminUser?.role, 'Member Approved', `${memberName} → ${teamName}`, 'Admin approved member');
       showToast(`${memberName} approved`, 'success');
@@ -1207,7 +1212,7 @@ export default function PuntingClub() {
       setAdminTeams(prev => prev.map(t => t.id === teamId ? {
         ...t,
         memberList: t.memberList.filter(m => m.userId !== userId),
-        members: t.members - 1,
+        members: t.memberList.filter(m => m.userId !== userId && m.role !== 'pending').length,
       } : t));
       addAuditEntry(adminUser?.role, 'Member Declined', `${memberName} → ${teamName}`, 'Admin declined member request');
       showToast(`${memberName} declined`, 'info');
@@ -1317,13 +1322,23 @@ export default function PuntingClub() {
   };
   const updateCompetition = async (id, fields) => {
     try {
-      const updated = await apiUpdateCompetition(id, fields, adminToken);
+      let updated;
+      try {
+        updated = await apiUpdateCompetition(id, fields, adminToken);
+      } catch (err) {
+        // Moving the start date re-sorts every bet into weeks: check with the admin first.
+        if (err.code !== 'confirm_move_weeks' || !window.confirm(`${err.message}\n\nChange the start date anyway?`)) throw err;
+        updated = await apiUpdateCompetition(id, { ...fields, confirmMoveWeeks: true }, adminToken);
+      }
+      if (updated?.finalisedAtOldBuyIn) {
+        showToast(`Buy-in changed. ${updated.finalisedAtOldBuyIn} team${updated.finalisedAtOldBuyIn === 1 ? ' has' : 's have'} already split the old buy-in, so their captains need to re-open and re-finalise.`, 'info');
+      }
       setAdminComps(prev => prev.map(c => (c.id === id || c.code === id) ? { ...c, ...updated } : c));
       addAuditEntry(adminUser?.role, 'Competition Updated', id, Object.keys(fields).join(', '));
       const active = await apiGetActiveCompetitions();
       setActiveCompetitions(active);
       setEditingCompId(null);
-      showToast('Competition updated', 'success');
+      if (!updated?.finalisedAtOldBuyIn) showToast('Competition updated', 'success');
     } catch (err) {
       showToast(`Update failed: ${err.message}`, 'error');
     }
@@ -3064,13 +3079,13 @@ export default function PuntingClub() {
                                     {c.status === 'active'  && <button onClick={() => updateCompStatus(c.id || c.code, 'closed')} className="bg-red-500/20 border border-red-500/40 text-red-700 px-2.5 py-1 rounded-lg text-xs">Close</button>}
                                     {c.status === 'active' && c.id && (
                                       <button
-                                        onClick={() => { if (window.confirm(`Force week rollover for "${c.name}"? This moves current bets to history and starts a new week.`)) advanceWeek(c.id, 'forward'); }}
+                                        onClick={() => { if (window.confirm(`Force week rollover for "${c.name}"?\n\nThis moves the start date back a week, so every bet already placed moves one week earlier on the ladder and Results. Saved match reports keep their old week numbers.`)) advanceWeek(c.id, 'forward'); }}
                                         className="bg-brand-500/20 border border-brand-500/40 text-brand-700 px-2.5 py-1 rounded-lg text-xs font-semibold"
                                       >⏭ Advance Week</button>
                                     )}
                                     {c.status === 'active' && c.id && (
                                       <button
-                                        onClick={() => { if (window.confirm(`Roll back one week for "${c.name}"?`)) advanceWeek(c.id, 'back'); }}
+                                        onClick={() => { if (window.confirm(`Roll back one week for "${c.name}"?\n\nEvery bet already placed moves one week later on the ladder and Results.`)) advanceWeek(c.id, 'back'); }}
                                         className="bg-gray-500/10 border border-gray-500/20 text-slate-500 px-2.5 py-1 rounded-lg text-xs"
                                       >↩ Rollback</button>
                                     )}
