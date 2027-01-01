@@ -20,7 +20,7 @@ import {
   apiSignUp, apiLogin, apiVerifySession, apiAdminLogin,
   apiGetActiveCompetitions, apiCreateCompetition, apiUpdateCompStatus, apiDeleteCompetition, apiAdvanceWeek,
   apiGetAllTeams, apiUpdateTeam, apiDeleteTeam, apiFinaliseTeam,
-  apiGetTeamMembers, apiApproveMember, apiRejectMember, apiUpdateMember, apiSaveBettingOrder, apiReopenTeam,
+  apiGetTeamMembers, apiApproveMember, apiRejectMember, apiUpdateMember, apiTransferCaptain, apiLeaveTeam, apiSaveBettingOrder, apiReopenTeam,
   apiSubmitBet, apiGetAllBets, apiUpdateBetResult, apiUpdateBetLeg, apiRejectBet, apiCorrectBet, apiJoinExistingTeam, apiGetTeamPreview,
   apiGetLeaderboard, apiGetAllUsers, apiUpdateKyc, apiDeleteUser, apiGetAuditLog, apiUpdateCompetition,
   apiCreateAdditionalTeam, apiGetAllCompetitions, apiGetTeam,
@@ -677,6 +677,47 @@ export default function PuntingClub() {
       setPendingMembers(prev => prev.filter(m => m.user_id !== userId));
       dismissJoinNotif(userId);
     } catch (err) { showToast(`Failed to reject member: ${err.message}`, 'error'); }
+  };
+
+  // Reload the team's members and rotation after a change on the server.
+  const reloadTeamMembers = async () => {
+    const members = await apiGetTeamMembers(currentTeamId);
+    const mapped = members.map(m => ({ ...m, name: `${m.users?.first_name || ''} ${m.users?.last_name || ''}`.trim(), phone: m.users?.phone, depositPaid: m.deposit_paid, canBet: m.can_bet, betting_order: m.betting_order ?? null }));
+    setTeamMembers(mapped);
+    setBettingOrder(orderFromMembers(mapped));
+  };
+
+  // Captain hands the role to someone else and stays on as a member.
+  const makeCaptain = async (userId) => {
+    try {
+      await apiTransferCaptain(currentTeamId, userId);
+      await reloadTeamMembers();
+      setCurrentUser(u => (u ? { ...u, role: 'member' } : u));
+      showToast('Captain handed over. You’re still on the team as a member.', 'success');
+    } catch (err) { showToast(`Couldn’t hand over: ${err.message}`, 'error'); }
+  };
+
+  // Captain takes someone off the team. Their past bets stay on the record.
+  const removeMember = async (userId) => {
+    try {
+      await apiRejectMember(currentTeamId, userId);
+      await reloadTeamMembers();
+      showToast('Removed from the team.', 'success');
+    } catch (err) { showToast(`Couldn’t remove them: ${err.message}`, 'error'); }
+  };
+
+  // A member leaves the team they're looking at, then the app reopens on another team (or none).
+  const leaveTeam = async () => {
+    try {
+      await apiLeaveTeam(currentTeamId);
+      try {
+        const sess = JSON.parse(localStorage.getItem('pc_session') || '{}');
+        const rest = (sess.allTeamIds || []).filter(id => id !== currentTeamId);
+        localStorage.setItem('pc_session', JSON.stringify({ ...sess, teamId: rest[0] || null, allTeamIds: rest, teamFinalised: false, depositPerMember: null }));
+      } catch (_) { /* ignore */ }
+      showToast('You’ve left the team.', 'success');
+      setTimeout(() => window.location.reload(), 600);
+    } catch (err) { showToast(`Couldn’t leave: ${err.message}`, 'error'); }
   };
 
   const updateMemberRole = async (userId, role) => {
@@ -1843,7 +1884,7 @@ export default function PuntingClub() {
     // Result checking
     lastChecked, resultLog,
     // Team actions
-    approveMember, rejectMember, toggleDepositPaid, updateMemberRole,
+    approveMember, rejectMember, toggleDepositPaid, updateMemberRole, makeCaptain, removeMember, leaveTeam,
     unfinaliseTeam, shareBet,
     // Util
     calcCurrentWeek,

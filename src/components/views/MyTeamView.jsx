@@ -9,6 +9,7 @@ import { useApp } from '../../context/AppContext.jsx';
 import { formatAuDate, formatAuDateTime } from '../../lib/auTime.js';
 import { upcomingTurns, firstName, joinNames, ordinal } from '../../lib/bettingOrder.js';
 import { useCountdown } from '../ui.jsx';
+import Modal from '../Modal.jsx';
 import { budgetHeadline } from '../BetBudget.jsx';
 
 const MyTeamView = ({
@@ -24,12 +25,23 @@ const MyTeamView = ({
     teamMembers, myTeamName, myTeamData, myBetBudget, allDepositsConfirmed,
     currentWeekNum, currentWeekBettorIdx, anyoneCanBet, seasonOver, nextWedCutoff,
     setShowBetAnalyzer, setShowLoginModal,
-    approveMember, rejectMember, toggleDepositPaid, updateMemberRole,
+    approveMember, rejectMember, toggleDepositPaid, updateMemberRole, makeCaptain, removeMember, leaveTeam,
     unfinaliseTeam, shareBet,
   } = useApp();
 
   const [expandedPastBet, setExpandedPastBet] = useState(null);
   const [openMember, setOpenMember] = useState(null); // member whose captain actions are showing
+  const [confirm, setConfirm] = useState(null); // { kind: 'captain' | 'remove' | 'leave', member? }
+  const [busy, setBusy] = useState(false);
+  const runConfirm = async () => {
+    if (!confirm) return;
+    setBusy(true);
+    try {
+      if (confirm.kind === 'captain') await makeCaptain(confirm.member.user_id);
+      if (confirm.kind === 'remove') await removeMember(confirm.member.user_id);
+      if (confirm.kind === 'leave') await leaveTeam();
+    } finally { setBusy(false); setConfirm(null); setOpenMember(null); }
+  };
 
   // People waiting for approval aren't on the team yet: leave them out of
   // the member list, the member count and the deposit maths.
@@ -444,16 +456,80 @@ const MyTeamView = ({
                           >
                             {m.depositPaid ? 'Mark as not paid' : 'Mark as paid'}
                           </button>
+                          <div className="basis-full flex flex-wrap gap-2 pt-1">
+                            <button type="button" onClick={() => setConfirm({ kind: 'captain', member: m })}
+                              className="text-sm font-semibold px-3 py-1.5 rounded-lg border border-gold-500 text-brand-900 bg-amber-50 hover:bg-amber-100 flex items-center gap-1.5">
+                              <Crown className="w-3.5 h-3.5 text-gold-600" /> Make {firstName(m.name)} captain
+                            </button>
+                            <button type="button" onClick={() => setConfirm({ kind: 'remove', member: m })}
+                              className="text-sm font-semibold px-3 py-1.5 rounded-lg border border-red-200 text-red-700 hover:bg-red-50">
+                              Remove from team
+                            </button>
+                          </div>
                         </div>
                       )}
                     </li>
                   );
                 })}
               </ul>
+
+              {/* Leaving: members can go; a captain hands over first. */}
+              {me && me.role !== 'pending' && (
+                <div className="border-t border-gray-100 mt-2 pt-3">
+                  {viewedRole === 'captain'
+                    ? <p className="text-xs text-slate-500">To leave this team, make someone else captain first.</p>
+                    : <button type="button" onClick={() => setConfirm({ kind: 'leave' })} className="text-sm font-semibold text-red-700 hover:text-red-800">Leave team</button>}
+                </div>
+              )}
             </div>
           );
         })()}
       </div>
+
+      {confirm && (() => {
+        const who = confirm.member ? firstName(confirm.member.name) : '';
+        const myDeposit = me?.depositPaid && depositPerMember ? `$${depositPerMember.toLocaleString('en-AU')} deposit` : null;
+        const captainName = firstName(teamMembers.find(m => m.role === 'captain')?.name || '') || 'your captain';
+        const copy = {
+          captain: {
+            title: `Hand over to ${who}?`,
+            body: <p className="text-sm text-slate-700 leading-relaxed">{who} becomes captain of <b>{myTeamName}</b>. They'll approve joiners, set the betting order and finalise deposits. You'll stay on the team as a member and can still bet.</p>,
+            cta: `Make ${who} captain`, danger: false,
+          },
+          remove: {
+            title: `Remove ${who}?`,
+            body: <p className="text-sm text-slate-700 leading-relaxed">{who} comes off <b>{myTeamName}</b> and out of the betting order. Bets they've placed stay on the team's record. They can ask to join again with the invite code.</p>,
+            cta: 'Remove from team', danger: true,
+          },
+          leave: {
+            title: `Leave ${myTeamName}?`,
+            body: (
+              <>
+                {myDeposit && <p className="text-sm bg-amber-50 border border-amber-200 rounded-xl px-3 py-2.5 mb-3 leading-relaxed">Your <b>{myDeposit}</b> stays with the team. Sort out any refund with {captainName}.</p>}
+                <p className="text-sm text-slate-600 leading-relaxed">Bets you've placed stay on the team's record. You can join again later with the team's invite code.</p>
+              </>
+            ),
+            cta: 'Leave team', danger: true,
+          },
+        }[confirm.kind];
+        return (
+          <Modal onClose={() => !busy && setConfirm(null)} title={copy.title}>
+            <div className="px-5 py-4">
+              {copy.body}
+              <div className="flex flex-col gap-2 mt-5">
+                <button type="button" disabled={busy} onClick={runConfirm}
+                  className={`h-12 rounded-xl font-bold text-base disabled:opacity-60 ${copy.danger ? 'bg-red-700 hover:bg-red-800 text-white' : 'bg-gold-500 hover:bg-gold-400 text-brand-950'}`}>
+                  {busy ? 'Working…' : copy.cta}
+                </button>
+                <button type="button" disabled={busy} onClick={() => setConfirm(null)}
+                  className="h-12 rounded-xl border border-gray-300 font-semibold text-slate-700 hover:bg-gray-50">
+                  {confirm.kind === 'leave' ? 'Stay' : 'Cancel'}
+                </button>
+              </div>
+            </div>
+          </Modal>
+        );
+      })()}
     </section>
   );
 };

@@ -581,7 +581,8 @@ exports.handler = async (event) => {
         const { clean: updates } = sanitizeUpdates(payload.updates, MEMBER_ALLOWED);
         if (Object.keys(updates).length === 0) return error('No valid fields to update.');
         if (updates.role !== undefined) {
-          const roleErr = isEnum(updates.role, ['captain', 'member', 'view-only', 'pending']);
+          // Making someone captain goes through transfer_captain, so a team only ever has one.
+          const roleErr = isEnum(updates.role, ['member', 'view-only']);
           if (roleErr) return error(`Invalid role. ${roleErr}`);
         }
         const { data, error: e } = await supabase
@@ -589,6 +590,40 @@ exports.handler = async (event) => {
           .eq('team_id', teamId).eq('user_id', userId).select().single();
         if (e) return error(e.message);
         return json(data);
+      }
+
+      // Captain hands the role to another member of the team and stays on as a member.
+      case 'transfer_captain': {
+        const { teamId, userId } = payload;
+        const actor = await getAuthUser(event);
+        if (!actor) return error('Please log in again.', 401);
+        if (isUUID(teamId) !== null || isUUID(userId) !== null) return error('Invalid team or member.');
+        if (!(await isTeamCaptain(actor.id, teamId))) return error('Only the team captain can hand over the captaincy.', 403);
+        if (userId === actor.id) return error('You are already the captain.');
+        const { data: target } = await supabase.from('team_members').select('role').eq('team_id', teamId).eq('user_id', userId).maybeSingle();
+        if (!target || target.role === 'pending') return error('That person needs to be an approved member of the team first.');
+        const { error: e1 } = await supabase.from('teams').update({ captain_id: userId }).eq('id', teamId);
+        if (e1) return error(e1.message);
+        // Anyone else marked captain (the old captain) becomes a member who can still bet.
+        await supabase.from('team_members').update({ role: 'member', can_bet: true }).eq('team_id', teamId).eq('role', 'captain');
+        const { error: e2 } = await supabase.from('team_members').update({ role: 'captain', can_bet: true }).eq('team_id', teamId).eq('user_id', userId);
+        if (e2) return error(e2.message);
+        return json({ success: true, captainId: userId });
+      }
+
+      // A member leaves a team (or withdraws a request to join). A captain hands over first.
+      case 'leave_team': {
+        const { teamId } = payload;
+        const actor = await getAuthUser(event);
+        if (!actor) return error('Please log in again.', 401);
+        if (isUUID(teamId) !== null) return error('Invalid team.');
+        if (await isTeamCaptain(actor.id, teamId)) return error('You’re the captain. Make someone else captain before you leave.', 409);
+        const { data: mem } = await supabase.from('team_members').select('role').eq('team_id', teamId).eq('user_id', actor.id).maybeSingle();
+        if (!mem) return error('You’re not on this team.', 404);
+        const { error: e } = await supabase.from('team_members').delete().eq('team_id', teamId).eq('user_id', actor.id);
+        if (e) return error(e.message);
+        await supabase.from('betting_order').delete().eq('team_id', teamId).eq('user_id', actor.id);
+        return json({ success: true });
       }
 
       case 'save_betting_order': {
