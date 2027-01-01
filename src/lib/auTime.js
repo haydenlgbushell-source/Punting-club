@@ -64,6 +64,15 @@ export function weekAt(atMs, startDate, timeZone = APP_TZ) {
   return k + 2;
 }
 
+// When a competition week starts and ends, as UTC epoch ms. Week 1 has no
+// start (anything before the first cutoff counts as week 1).
+export function weekBoundsMs(week, startDate, timeZone = APP_TZ) {
+  if (!startDate || !/^\d{4}-\d{2}-\d{2}/.test(String(startDate)) || !(week >= 1)) return { startMs: null, endMs: null };
+  const first = firstCutoffDate(startDate);
+  const cutoff = (k) => zonedToUtcMs(addDays(first, 7 * k), CUTOFF_TIME, timeZone);
+  return { startMs: week <= 1 ? null : cutoff(week - 2), endMs: cutoff(week - 1) };
+}
+
 // Short label for the day a competition week starts, e.g. "Wed 23 Dec".
 // Week 1 starts on the start date; later weeks start at each Wednesday cutoff.
 export function weekStartDate(startDate, week) {
