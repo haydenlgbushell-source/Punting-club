@@ -1,5 +1,5 @@
-import React from 'react';
-import { ArrowRight, Building2, MessageCircle } from 'lucide-react';
+import React, { useState } from 'react';
+import { ArrowRight, Building2, MessageCircle, Bell } from 'lucide-react';
 import { Page, PageHeader, Card, RankBadge, btn, useCountdown } from '../ui.jsx';
 import WeeklyRecapCard from '../WeeklyRecapCard.jsx';
 import { budgetHeadline } from '../BetBudget.jsx';
@@ -8,7 +8,7 @@ import { jackpotFor, formatDollars } from '../../lib/jackpot.js';
 import { whatsappUrl, remindMessage } from '../../lib/share.js';
 import { ladderStandings } from '../../lib/ladder.js';
 import { weekActivity, betLabel, timeAgo } from '../../lib/weekActivity.js';
-import { formatAuDateTime } from '../../lib/auTime.js';
+import { formatAuDateTime, formatAuDate } from '../../lib/auTime.js';
 import { seasonLabel, openCompetitions } from '../../lib/season.js';
 import { ordinal } from '../../lib/bettingOrder.js';
 import { useApp } from '../../context/AppContext.jsx';
@@ -25,7 +25,15 @@ const HomeView = ({
     isLoggedIn, currentUser, viewedRole, navigateTo, setShowSignupModal, setSignupMode, activeCompetitions,
     effectiveViewedCode, myTeamName, myTeamData, enrichedLeaderboardTeams, teamMembers,
     currentWeekNum, currentBettor, anyoneCanBet, seasonOver, nextWedCutoff, setShowBetAnalyzer, calcCurrentWeek, myBetBudget,
+    pushStatus, pushBusy, togglePush,
   } = useApp();
+  const [pushPromptHidden, setPushPromptHidden] = useState(() => {
+    try { return localStorage.getItem('pc_push_prompt_hidden') === '1'; } catch (_) { return false; }
+  });
+  const hidePushPrompt = () => {
+    setPushPromptHidden(true);
+    try { localStorage.setItem('pc_push_prompt_hidden', '1'); } catch (_) { /* private mode */ }
+  };
   const closesIn = useCountdown(nextWedCutoff);
 
   const openCompetitionModal = () => {
@@ -63,7 +71,10 @@ const HomeView = ({
   if (isLoggedIn) {
     const comp = activeCompetitions.find(c => c.code === effectiveViewedCode);
     const weekNo = comp?.start_date ? calcCurrentWeek(comp.start_date) : null;
-    const thisWeekBets = (myTeamData?.bets || []).filter(b => b.weekNumber === currentWeekNum + 1);
+    const weekBets = (myTeamData?.bets || []).filter(b => b.weekNumber === currentWeekNum + 1);
+    // A rejected bet doesn't count: the week reads as if it was never placed.
+    const thisWeekBets = weekBets.filter(b => !b.rejected);
+    const rejectedBets = weekBets.filter(b => b.rejected);
     const myName = `${currentUser?.firstName || ''} ${currentUser?.lastName || ''}`.trim();
     const bettorMember = currentBettor ? teamMembers.find(m => m.name === currentBettor && m.role !== 'pending') : null;
     const myTurn = !!currentBettor && (bettorMember ? bettorMember.user_id === currentUser?.id : currentBettor === myName);
@@ -146,6 +157,56 @@ const HomeView = ({
                 )}
               </div>
             </div>
+
+            {!seasonOver && rejectedBets.map(b => {
+              const legs = b.legs?.length || 0;
+              const what = b.type === 'single' || legs <= 1 ? 'single' : `${legs}-leg multi`;
+              const who = b.submittedBy ? `${b.submittedBy.split(/\s+/)[0]}'s ` : '';
+              return (
+                <div key={b.id} className="bg-white border border-red-200 border-l-4 border-l-red-700 rounded-2xl p-4 sm:p-5">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-red-800 bg-red-50 rounded-full px-2.5 py-1">Bet rejected</span>
+                    {b.submittedAtIso && <span className="ml-auto text-xs text-slate-500">{formatAuDate(b.submittedAtIso)}</span>}
+                  </div>
+                  <p className="font-bold text-slate-900 mt-2">{who}{what} · {b.stake}</p>
+                  <p className="text-sm text-slate-700 mt-1 leading-relaxed">
+                    {b.rejectionReason ? <><b>Reason from the club:</b> “{b.rejectionReason}”</> : 'The club didn’t give a reason. Ask your captain or the pub.'}
+                  </p>
+                  <p className="text-sm text-slate-500 mt-2">It doesn’t count on the ladder{closesIn ? <>, and your team’s <b>{b.stake}</b> is back for this week</> : ''}.</p>
+                  {closesIn && (
+                    <button onClick={() => setShowBetAnalyzer(true)} className={`${btn.primary} w-full !rounded-xl !py-3 !text-[15px] mt-3`}>Upload the slip again</button>
+                  )}
+                </div>
+              );
+            })}
+
+            {pushStatus === 'off' && !pushPromptHidden && (
+              <Card className="p-4 sm:p-5">
+                <div className="flex items-start gap-3">
+                  <span className="w-10 h-10 rounded-xl bg-brand-800 text-gold-500 flex items-center justify-center flex-shrink-0"><Bell className="w-5 h-5" /></span>
+                  <div className="min-w-0">
+                    <p className="font-bold text-slate-900">Get told on your phone</p>
+                    <p className="text-sm text-slate-500">When a teammate bets, when a bet wins, or if one is rejected</p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2 mt-3">
+                  <button disabled={pushBusy} onClick={togglePush} className={`${btn.primary} !rounded-xl !py-2.5`}>{pushBusy ? 'Turning on…' : 'Turn on'}</button>
+                  <button onClick={hidePushPrompt} className="rounded-xl border border-gray-300 font-semibold text-slate-700 hover:bg-gray-50 py-2.5">Not now</button>
+                </div>
+              </Card>
+            )}
+            {pushStatus === 'ios-install' && !pushPromptHidden && (
+              <Card className="p-4 sm:p-5">
+                <div className="flex items-start gap-3">
+                  <span className="w-10 h-10 rounded-xl bg-brand-800 text-gold-500 flex items-center justify-center flex-shrink-0"><Bell className="w-5 h-5" /></span>
+                  <div className="min-w-0">
+                    <p className="font-bold text-slate-900">Want alerts on your iPhone?</p>
+                    <p className="text-sm text-slate-500">Tap Share, then “Add to Home Screen”. Open Punt Club from there and turn alerts on.</p>
+                  </div>
+                </div>
+                <button onClick={hidePushPrompt} className="mt-3 w-full rounded-xl border border-gray-300 font-semibold text-slate-700 hover:bg-gray-50 py-2.5">Got it</button>
+              </Card>
+            )}
 
             <JackpotCard comp={comp} compact className="lg:hidden" />
 

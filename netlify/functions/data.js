@@ -6,7 +6,7 @@ const { createClient } = require('@supabase/supabase-js');
 const { isUUID, isEnum, isString, isPositiveInt, isPositiveFloat, sanitizeUpdates } = require('./validate');
 const { corsHeaders, bearerToken, verifyAdminToken, triggerInternal } = require('./security');
 const { overallFromLegs } = require('./lib/settle');
-const { notifyBetPlaced, notifyBetsWon, notifyJoinRequest } = require('./lib/push');
+const { notifyBetPlaced, notifyBetsWon, notifyJoinRequest, notifyBetRejected } = require('./lib/push');
 const { betStatus, betReturn, STATUS_SHORT } = require('../../src/lib/betMath.js');
 const { weekAt, weekBoundsMs } = require('../../src/lib/auTime.js');
 const { weeklyBudget } = require('../../src/lib/weeklyLimit.js');
@@ -1013,6 +1013,7 @@ exports.handler = async (event) => {
         const { data, error: e } = await supabase.from('bets').update({ overall_status: 'rejected', rejection_reason: reason }).eq('id', betId).select('*, teams(team_name)').single();
         if (e) return error(e.message);
         await addAudit(adminRole, 'Bet Rejected', `${data.teams?.team_name}`, reason);
+        await notifyBetRejected(supabase, data);
         return json(data);
       }
 
@@ -1076,7 +1077,7 @@ exports.handler = async (event) => {
         if (!compRow) return error('Competition not found.', 404);
         const { data, error: e } = await supabase
           .from('teams')
-          .select(`id, team_name, team_code, status, finalised, team_members(user_id, role, users(first_name, last_name)), bets(id, overall_status, stake, estimated_return, week_number, bet_type, combined_odds, flagged, submitted_at, submitted_by, bet_legs(*))`)
+          .select(`id, team_name, team_code, status, finalised, team_members(user_id, role, users(first_name, last_name)), bets(id, overall_status, rejection_reason, stake, estimated_return, week_number, bet_type, combined_odds, flagged, submitted_at, submitted_by, bet_legs(*))`)
           .eq('competition_id', competitionId)
           .neq('status', 'suspended');
         if (e) return error(e.message);
@@ -1119,6 +1120,8 @@ exports.handler = async (event) => {
                 overall_status: betStatus(b.bet_legs, b.overall_status || 'pending'),
                 // Rejected bets don't count towards the weekly limit (see submit_bet)
                 rejected: b.overall_status === 'rejected',
+                // The club's reason is for the team itself only.
+                rejection_reason: full && b.overall_status === 'rejected' ? (b.rejection_reason || null) : undefined,
                 // Actual gross return in cents: reduced for void legs, stake back if all void
                 actual_return: betReturn(b).returnCents,
                 return_reduced: betReturn(b).reducedForVoids,
