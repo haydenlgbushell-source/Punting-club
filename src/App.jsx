@@ -733,7 +733,7 @@ export default function PuntingClub() {
       estimatedReturn: `$${((b.estimated_return||0)/100).toFixed(2)}`, overallStatus: b.overall_status,
       // Actual gross return (reduced for void legs; stake back if all void) from the server's shared rules
       actualReturn: `$${((b.actual_return ?? 0)/100).toFixed(2)}`, returnReduced: !!b.return_reduced,
-      weekNumber: b.week_number, stakeCents: b.stake || 0, rejected: !!b.rejected,
+      weekNumber: b.week_number, stakeCents: b.stake || 0, rejected: !!b.rejected, rejectionReason: b.rejection_reason || null,
       submittedAt: formatAuDateTime(b.submitted_at), submittedAtIso: b.submitted_at || null,
       submittedBy: b.submitted_by_name || null,
       legs: (b.bet_legs||[]).map(l => ({ id: l.id, legNumber: l.leg_number, selection: l.selection, event: l.event, market: l.market, odds: l.odds, status: l.status, resultNote: l.result_note, eventDate: l.event_date, startTime: l.start_time, resultSourceUrl: l.result_source_url || null, needsReview: !!l.needs_review, settledBy: l.settled_by || null })),
@@ -1839,7 +1839,7 @@ export default function PuntingClub() {
     // Leaderboard / team data
     leaderboardTeams, enrichedLeaderboardTeams, teamMembers,
     myTeamName, myTeamData, myBetBudget, allDepositsConfirmed, currentWeekNum, nextWedCutoff,
-    currentBettor, currentWeekBettorIdx, anyoneCanBet, seasonOver,
+    currentBettor, currentWeekBettorIdx, anyoneCanBet, seasonOver, pushStatus, pushBusy, togglePush,
     // Result checking
     lastChecked, resultLog,
     // Team actions

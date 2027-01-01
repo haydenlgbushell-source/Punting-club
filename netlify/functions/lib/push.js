@@ -183,4 +183,22 @@ async function notifyJoinRequest(supabase, teamId, requesterId, { log = console.
   }
 }
 
-module.exports = { configured, notifyBetPlaced, notifyBetsWon, notifyJoinRequest, sendToUsers, membersOf };
+// The club rejected a bet: tell the whole team, with the reason.
+async function notifyBetRejected(supabase, bet, { log = console.log } = {}) {
+  try {
+    if (!configured() || !bet?.team_id) return 0;
+    const recipients = await membersOf(supabase, [bet.team_id]);
+    const reason = (bet.rejection_reason || '').trim();
+    return await sendToUsers(supabase, recipients.map(r => r.user_id), {
+      title: 'Your team’s bet was rejected',
+      body: reason ? `The club says: ${reason.slice(0, 140)}` : 'Open the app to see why and upload the slip again.',
+      tag: `bet-rejected-${bet.id}`,
+      url: '/?nav=team',
+    }, log);
+  } catch (e) {
+    log(`[push] notifyBetRejected failed: ${e.message}`);
+    return 0;
+  }
+}
+
+module.exports = { configured, notifyBetPlaced, notifyBetsWon, notifyJoinRequest, notifyBetRejected, sendToUsers, membersOf };

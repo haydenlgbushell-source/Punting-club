@@ -317,7 +317,7 @@ const MyTeamView = ({
                     : status === 'void'
                     ? { amount: bet.stake, label: 'Refunded', cls: 'text-slate-500' }
                     : status === 'rejected'
-                    ? { amount: '$0', label: 'Rejected', cls: 'text-slate-500' }
+                    ? { amount: '$0', label: 'Rejected', cls: 'text-red-700', note: bet.rejectionReason }
                     : { amount: bet.stake, label: status === 'in_progress' ? 'Live' : 'Pending', cls: 'text-slate-500' };
                   return (
                     <li key={key}>
@@ -340,6 +340,9 @@ const MyTeamView = ({
                       </button>
                       {isExpanded && (
                         <div className="pb-3">
+                          {status === 'rejected' && (
+                            <p className="text-sm text-red-800 bg-red-50 rounded-xl px-3 py-2 mb-2">{result.note ? <><b>Reason from the club:</b> “{result.note}”</> : 'Rejected by the club. No reason was given.'}</p>
+                          )}
                           <div className="border border-gray-200 rounded-2xl overflow-hidden">
                             <BetSlipCard bet={bet} compact onCheckBet={null} />
                           </div>
