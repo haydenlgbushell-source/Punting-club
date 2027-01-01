@@ -8,7 +8,7 @@ const { corsHeaders, bearerToken, verifyAdminToken, triggerInternal } = require(
 const { overallFromLegs } = require('./lib/settle');
 const { notifyBetPlaced, notifyBetsWon, notifyJoinRequest } = require('./lib/push');
 const { betStatus, betReturn, STATUS_SHORT } = require('../../src/lib/betMath.js');
-const { weekAt } = require('../../src/lib/auTime.js');
+const { weekAt, weekBoundsMs } = require('../../src/lib/auTime.js');
 const { weeklyBudget } = require('../../src/lib/weeklyLimit.js');
 const { seasonState } = require('../../src/lib/season.js');
 const PAYOUT_STRUCTURES = ['winner_takes_all', 'top2', 'top3']; // see src/lib/jackpot.js
@@ -759,7 +759,7 @@ exports.handler = async (event) => {
           if (selErr) return error(selErr);
         }
 
-        const { data: bet, error: betError } = await supabase.from('bets').insert({
+        const betRow = {
           team_id:          teamId,
           week_number:      weekNumber,
           bet_type:         normBetType,
@@ -771,7 +771,26 @@ exports.handler = async (event) => {
           ai_confidence:    aiConfidence || null,
           submitted_by:     actor.id,
           flagged:          !submissionValid,
-        }).select().single();
+        };
+        let bet = null, betError = null;
+        // Check the weekly limit and save in one locked step, so two bets sent at the
+        // same moment can't both squeeze under the limit (migration 20270101000000).
+        if (budget.week && comp?.start_date) {
+          const { startMs, endMs } = weekBoundsMs(budget.week, comp.start_date);
+          const rpc = await supabase.rpc('insert_bet_within_weekly_limit', {
+            p_team_id: teamId,
+            p_week_start: startMs ? new Date(startMs).toISOString() : null,
+            p_week_end: new Date(endMs).toISOString(),
+            p_limit_cents: budget.limitCents,
+            p_bet: betRow,
+          });
+          const m = /weekly_limit_exceeded:(\d+)/.exec(rpc.error?.message || '');
+          if (m) return error(`Weekly limit is $${(budget.limitCents / 100).toFixed(2)}${budget.boosted ? ' (final week)' : ''}. Your team has $${(Number(m[1]) / 100).toFixed(2)} left this week.`, 409);
+          if (rpc.error && !/insert_bet_within_weekly_limit|PGRST202|does not exist|schema cache/i.test(`${rpc.error.code || ''} ${rpc.error.message || ''}`)) return error(rpc.error.message);
+          if (!rpc.error) bet = Array.isArray(rpc.data) ? rpc.data[0] : rpc.data;
+        }
+        // Before the migration is applied (or with no start date): the plain insert.
+        if (!bet) ({ data: bet, error: betError } = await supabase.from('bets').insert(betRow).select().single());
         if (betError) return error(betError.message);
 
         if (legs?.length) {
