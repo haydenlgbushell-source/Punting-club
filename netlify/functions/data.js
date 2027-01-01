@@ -38,7 +38,22 @@ const getAuthUser = async (event) => {
   if (!token) return null;
   const { data, error } = await supabase.auth.getUser(token);
   if (error || !data?.user) return null;
+  // A switched-off account can't do anything, even with a token it still holds.
+  const { data: profile } = await supabase.from('users').select('active').eq('id', data.user.id).maybeSingle();
+  if (profile && profile.active === false) return null;
   return data.user;
+};
+
+// Names of the teams this user captains (captain_id or captain role).
+const teamsCaptainedBy = async (userId) => {
+  const [{ data: byId }, { data: byRole }] = await Promise.all([
+    supabase.from('teams').select('id, team_name').eq('captain_id', userId),
+    supabase.from('team_members').select('team_id, teams(team_name)').eq('user_id', userId).eq('role', 'captain'),
+  ]);
+  const names = new Map();
+  for (const t of byId || []) names.set(t.id, t.team_name);
+  for (const m of byRole || []) names.set(m.team_id, m.teams?.team_name || names.get(m.team_id) || 'a team');
+  return [...names.values()];
 };
 
 // Is this user the captain of the given team? (captain_id or captain role.)
@@ -120,7 +135,7 @@ exports.handler = async (event) => {
       'create_competition','get_competition_requests','update_competition_request',
       'delete_competition','update_competition_status','update_competition','advance_week',
       'update_team','update_bet_result','update_bet_leg','reject_bet','correct_bet',
-      'update_kyc','update_user','delete_user','add_audit','admin_reset_password',
+      'update_kyc','update_user','delete_user','set_user_active','add_audit','admin_reset_password',
       'get_admin_notifications','mark_notification_read','mark_all_notifications_read',
       'delete_team',
       'generate_recap',
@@ -1198,10 +1213,37 @@ exports.handler = async (event) => {
         return json(data);
       }
 
+      case 'set_user_active': {
+        // Switch an account off (or back on) instead of deleting it. Their bets
+        // and team history stay; they can't log in or act while it's off.
+        const { userId, active, adminRole } = payload;
+        if (adminRole !== 'owner') return error('Only the owner can switch accounts off or on.', 403);
+        if (isUUID(userId) !== null) return error('Invalid user.');
+        const on = active === true;
+        const { data: who } = await supabase.from('users').select('first_name, last_name').eq('id', userId).maybeSingle();
+        if (!who) return error('User not found.', 404);
+        if (!on) {
+          const captained = await teamsCaptainedBy(userId);
+          if (captained.length) return json({ error: `${who.first_name} is captain of ${captained.join(', ')}. Make someone else captain first.`, code: 'is_captain' }, 409);
+        }
+        const { error: e } = await supabase.from('users').update({ active: on }).eq('id', userId);
+        if (e) return error(e.message);
+        if (!on) await supabase.from('betting_order').delete().eq('user_id', userId);
+        await addAudit(adminRole, on ? 'User Switched On' : 'User Switched Off', `${who.first_name} ${who.last_name}`, on ? 'Account switched back on' : 'Account switched off; bets and history kept');
+        return json({ success: true, active: on });
+      }
+
       case 'delete_user': {
         const { userId, adminRole } = payload;
         if (adminRole !== 'owner') return error('Only owner can delete users', 403);
         if (!userId) return error('userId is required');
+
+        // Deleting someone with bets or a team to run would break the record
+        // halfway (the database keeps their bets). Switch them off instead.
+        const captained = await teamsCaptainedBy(userId);
+        if (captained.length) return json({ error: `They're captain of ${captained.join(', ')}. Make someone else captain, or switch the account off instead.`, code: 'is_captain' }, 409);
+        const { count: betCount } = await supabase.from('bets').select('id', { count: 'exact', head: true }).eq('submitted_by', userId);
+        if (betCount) return json({ error: 'They have bets on record, so the account can’t be deleted. Switch it off instead.', code: 'has_bets' }, 409);
 
         // Fetch user details for audit log before deletion
         const { data: userToDelete } = await supabase.from('users').select('first_name, last_name, phone').eq('id', userId).maybeSingle();
