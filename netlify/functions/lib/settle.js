@@ -534,6 +534,7 @@ async function settleRun({ supabase, apiKey, betId = null, log = console.log }) 
     const newlyWon = [];
     for (const bid of ids) {
       const { bet, legs } = betLegs.get(bid);
+      if (bet.overall_status === 'rejected') continue; // a rejected bet stays rejected, whatever its legs say
       const next = overallFromLegs(legs);
       if (next !== bet.overall_status && !UNSETTLED.includes(next)) {
         const { error: e } = await supabase.from('bets').update({ overall_status: next }).eq('id', bid);

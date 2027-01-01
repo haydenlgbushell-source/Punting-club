@@ -919,6 +919,8 @@ export default function PuntingClub() {
   const teamPreviewCard = teamPreview && teamPreview.code === previewCode ? (
     teamPreview.error
       ? <p className="text-red-700 text-xs mt-1">✗ {teamPreview.error}</p>
+      : teamPreview.seasonFinished
+      ? <p className="text-red-700 text-xs mt-1">✗ {teamPreview.teamName}'s season has finished, so it isn't taking new members.</p>
       : (
         <div className="bg-brand-50 border border-brand-200 rounded-xl px-3.5 py-3">
           <p className="text-xs font-semibold text-brand-700">You're asking to join</p>
