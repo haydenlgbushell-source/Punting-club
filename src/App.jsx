@@ -36,10 +36,10 @@ import { betStatus } from './lib/betMath.js';
 import { seasonState, seasonLabel, openCompetitions, seasonStartLabel } from './lib/season.js';
 import { weeklyBudget } from './lib/weeklyLimit.js';
 import BetBudget, { money } from './components/BetBudget.jsx';
-import { oauthEnabled, oauthProviders, startOAuth, isOAuthReturn, finishOAuthFromUrl } from './lib/supabaseClient.js';
+import { oauthEnabled, oauthProviders, startOAuth, isOAuthReturn, finishOAuthFromUrl, passkeyEnabled, passkeySupported, signInWithPasskeyTokens, registerPasskeyWithTokens } from './lib/supabaseClient.js';
 import { nextCutoff, ageOn, formatAuDateTime, formatCutoff } from './lib/auTime.js';
 import { whatsappUrl, smsUrl, shareOrCopy } from './lib/share.js';
-import { Trophy, Zap, Users, TrendingUp, ArrowRight, Menu, X, Sparkles, RotateCcw, CheckCircle, AlertCircle, Clock, ChevronDown, ChevronUp, Shield, Eye, Edit3, Lock, UserCheck, Activity, Database, Bell, Search, Filter, MoreVertical, Download, RefreshCw, Hash, DollarSign, FileText, Share2, Crown, LogOut, Home, BookOpen, BarChart3, ChevronRight, Building2, Smartphone, XCircle, MinusCircle, Loader2, User, MapPin, Star, CalendarRange, LayoutDashboard, Settings2, HelpCircle, Camera, Image as ImageIcon, ChevronLeft, MessageCircle, MessageSquare } from 'lucide-react';
+import { Trophy, Zap, Users, TrendingUp, ArrowRight, Menu, X, Sparkles, RotateCcw, CheckCircle, AlertCircle, Clock, ChevronDown, ChevronUp, Shield, Eye, Edit3, Lock, UserCheck, Activity, Database, Bell, Search, Filter, MoreVertical, Download, RefreshCw, Hash, DollarSign, FileText, Share2, Crown, LogOut, Home, BookOpen, BarChart3, ChevronRight, Building2, Smartphone, XCircle, MinusCircle, Loader2, User, MapPin, Star, CalendarRange, LayoutDashboard, Settings2, HelpCircle, Camera, Image as ImageIcon, ChevronLeft, MessageCircle, MessageSquare, Fingerprint } from 'lucide-react';
 
 // ─── MAIN COMPONENT ───────────────────────────────────────────────────────────
 // Admin choices for how a competition's jackpot is split (see src/lib/jackpot.js).
@@ -472,6 +472,51 @@ export default function PuntingClub() {
   const readTokens = () => {
     try { const s = JSON.parse(localStorage.getItem('pc_session') || '{}'); return { accessToken: s.token, refreshToken: s.refreshToken }; }
     catch { return {}; }
+  };
+
+  // ── Passkeys (Face ID) ──
+  const canUsePasskey = passkeyEnabled && passkeySupported();
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const [passkeyMsg, setPasskeyMsg] = useState(null); // { ok, text } in My Profile
+
+  const signInWithPasskey = async () => {
+    setApiError(null);
+    setPasskeyBusy(true);
+    try {
+      const tokens = await signInWithPasskeyTokens();
+      saveSessionAndReload(tokens, null);             // token only, so the next call is authenticated
+      const status = await apiOAuthStatus();
+      if (status.status === 'ok' && status.user) { saveSessionAndReload(tokens, status.user); return; }
+      try { localStorage.removeItem('pc_session'); } catch (_) {}
+      setApiError("That passkey isn't linked to a Punting Club account. Please log in with your mobile and password.");
+    } catch (err) {
+      try { localStorage.removeItem('pc_session'); } catch (_) {}
+      setApiError(err.message || 'Face ID sign-in failed. Please use your mobile and password.');
+    } finally {
+      setPasskeyBusy(false);
+    }
+  };
+
+  const keepTokens = (tokens) => {
+    if (!tokens?.accessToken) return;
+    try {
+      const s = JSON.parse(localStorage.getItem('pc_session') || '{}');
+      localStorage.setItem('pc_session', JSON.stringify({ ...s, token: tokens.accessToken, refreshToken: tokens.refreshToken }));
+    } catch (_) {}
+  };
+
+  const setUpPasskey = async () => {
+    setPasskeyMsg(null);
+    setPasskeyBusy(true);
+    try {
+      keepTokens(await registerPasskeyWithTokens(readTokens()));
+      setPasskeyMsg({ ok: true, text: 'Face ID is set up on this device. Next time, tap "Sign in with Face ID" on the login screen.' });
+    } catch (err) {
+      keepTokens(err.tokens);
+      setPasskeyMsg({ ok: false, text: err.message || 'Could not set up Face ID.' });
+    } finally {
+      setPasskeyBusy(false);
+    }
   };
 
   const signInWith = async (provider) => {
@@ -3422,6 +3467,15 @@ export default function PuntingClub() {
                 <span className="flex-shrink-0 mt-0.5">✗</span>{apiError}
               </div>
             )}
+            {canUsePasskey && (
+              <div className="space-y-2">
+                <button type="button" onClick={signInWithPasskey} disabled={passkeyBusy} className="w-full bg-brand-900 hover:bg-brand-800 text-white font-semibold py-2.5 rounded-lg text-sm flex items-center justify-center gap-2 disabled:opacity-60">
+                  {passkeyBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Fingerprint className="w-4 h-4" />}
+                  Sign in with Face ID
+                </button>
+                {!oauthEnabled && <div className="flex items-center gap-3 text-slate-500 text-xs py-1"><div className="flex-1 h-px bg-gray-200" />or use your mobile<div className="flex-1 h-px bg-gray-200" /></div>}
+              </div>
+            )}
             {oauthEnabled && (
               <div className="space-y-2">
                 {oauthProviders.includes('google') && (
@@ -4395,10 +4449,10 @@ export default function PuntingClub() {
 
       {/* PROFILE EDIT MODAL */}
       {showProfileModal && (
-        <Modal title="My Profile" onClose={() => { setShowProfileModal(false); setProfileError(null); setProfileSuccess(null); }}>
+        <Modal title="My Profile" onClose={() => { setShowProfileModal(false); setProfileError(null); setProfileSuccess(null); setPasskeyMsg(null); }}>
           {/* Tabs */}
           <div className="flex border-b border-gray-300">
-            {[['details', 'Personal Details'], ['password', 'Change Password']].map(([tab, label]) => (
+            {[['details', 'Personal Details'], ['password', canUsePasskey ? 'Password & Face ID' : 'Change Password']].map(([tab, label]) => (
               <button
                 key={tab}
                 onClick={() => { setProfileTab(tab); setProfileError(null); setProfileSuccess(null); }}
@@ -4529,6 +4583,21 @@ export default function PuntingClub() {
                   {profileSaving ? <><Loader2 className="w-4 h-4 animate-spin" /> Updating...</> : 'Change Password'}
                 </button>
               </form>
+            )}
+            {profileTab === 'password' && canUsePasskey && (
+              <div className="mt-6 pt-5 border-t border-gray-200 space-y-3">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Sign in with Face ID</h3>
+                  <p className="text-slate-500 text-xs mt-1">Skip the password next time. Set it up once on each phone or computer you use. Your password still works too.</p>
+                </div>
+                {passkeyMsg && (
+                  <div className={`rounded-lg px-3 py-2.5 text-sm ${passkeyMsg.ok ? 'bg-green-500/10 border border-green-500/30 text-green-700' : 'bg-red-500/10 border border-red-500/30 text-red-700'}`}>{passkeyMsg.text}</div>
+                )}
+                <button type="button" onClick={setUpPasskey} disabled={passkeyBusy} className="w-full bg-brand-900 hover:bg-brand-800 text-white font-semibold py-2.5 rounded-lg text-sm flex items-center justify-center gap-2 disabled:opacity-60">
+                  {passkeyBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Fingerprint className="w-4 h-4" />}
+                  Set up Face ID on this device
+                </button>
+              </div>
             )}
           </div>
         </Modal>
