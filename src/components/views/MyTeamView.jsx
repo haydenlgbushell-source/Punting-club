@@ -34,7 +34,9 @@ const MyTeamView = ({
   // People waiting for approval aren't on the team yet: leave them out of
   // the member list, the member count and the deposit maths.
   const activeMembers = teamMembers.filter(m => m.role !== 'pending');
-  const thisWeekBets = (myTeamData?.bets || []).filter(b => b.weekNumber === currentWeekNum + 1);
+  const weekBets = (myTeamData?.bets || []).filter(b => b.weekNumber === currentWeekNum + 1);
+  // Rejected bets stay listed but don't count as "the bet is in".
+  const thisWeekBets = weekBets.filter(b => !b.rejected);
   const closesIn = useCountdown(nextWedCutoff);
   const compName = activeCompetitions.find(c => c.code === effectiveViewedCode)?.name || effectiveViewedCode || '';
 
@@ -199,10 +201,15 @@ const MyTeamView = ({
         )}
 
         {/* This week's slips */}
-        {betIn && (
+        {weekBets.length > 0 && (
           <div className="space-y-3 mb-4">
-            {thisWeekBets.map((bet, i) => (
+            {weekBets.map((bet, i) => (
               <div key={bet.id || i}>
+                {bet.rejected && (
+                  <p className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-xl px-3 py-2 mb-2">
+                    <b>Rejected by the club.</b> {bet.rejectionReason ? `“${bet.rejectionReason}”` : 'No reason was given.'} It doesn’t count, so the stake is free to bet again.
+                  </p>
+                )}
                 <BetSlipCard bet={bet} />
                 <div className="flex justify-end mt-1.5">
                   <button type="button" onClick={() => shareBet(bet)} className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-brand-700 border border-gray-300 bg-white px-3 py-1.5 rounded-lg">
