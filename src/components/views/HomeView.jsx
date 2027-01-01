@@ -25,7 +25,7 @@ const HomeView = ({
     isLoggedIn, currentUser, viewedRole, navigateTo, setShowSignupModal, setSignupMode, activeCompetitions,
     effectiveViewedCode, myTeamName, myTeamData, enrichedLeaderboardTeams, teamMembers,
     currentWeekNum, currentBettor, anyoneCanBet, seasonOver, nextWedCutoff, setShowBetAnalyzer, calcCurrentWeek, myBetBudget,
-    pushStatus, pushBusy, togglePush,
+    pushStatus, pushBusy, togglePush, seasonNotStarted, seasonStartsOn,
   } = useApp();
   const [pushPromptHidden, setPushPromptHidden] = useState(() => {
     try { return localStorage.getItem('pc_push_prompt_hidden') === '1'; } catch (_) { return false; }
@@ -90,9 +90,10 @@ const HomeView = ({
     const meIdx = enrichedLeaderboardTeams.findIndex(t => t.team === myTeamName);
     const meOnLadder = meIdx >= 0 ? enrichedLeaderboardTeams[meIdx] : null;
     const activity = weekActivity(enrichedLeaderboardTeams, currentWeekNum + 1);
-    const closesLabel = seasonOver ? null : closesIn ? `closes ${formatAuDateTime(nextWedCutoff)}` : 'bets closed';
+    const closesLabel = seasonOver || seasonNotStarted ? null : closesIn ? `closes ${formatAuDateTime(nextWedCutoff)}` : 'bets closed';
 
     const headline = seasonOver ? 'Season finished'
+      : seasonNotStarted ? `Season starts ${seasonStartsOn}`
       : thisWeekBets.length > 0
       ? (thisWeekBets.length === 1 ? "Bet's in this week" : `${thisWeekBets.length} bets in this week`)
       : myTurn ? "You're up this week"
@@ -100,6 +101,7 @@ const HomeView = ({
       : anyoneCanBet ? 'Anyone can bet this week' : 'No bet in yet';
     const subline = seasonOver
       ? (meOnLadder?.rank ? `${myTeamName} finished ${ordinal(meOnLadder.rank)} with ${meOnLadder.total}` : 'Thanks for playing')
+      : seasonNotStarted ? 'Betting opens on the first day. Get your team sorted before then.'
       : [
       myBetBudget ? budgetHeadline(myBetBudget).replace(' this week', thisWeekBets.length ? ' this week' : ' to bet') : null,
       thisWeekBets.length === 0 ? 'no bet placed yet' : null,
@@ -139,7 +141,9 @@ const HomeView = ({
                 {subline && <p className={`text-[15px] mt-1 ${outOfBudget ? 'text-red-200' : 'text-brand-100'}`}>{subline}</p>}
               </div>
               <div className="relative mt-4 sm:mt-0 sm:w-60 flex-shrink-0 flex flex-col gap-2">
-                {seasonOver ? (
+                {seasonNotStarted ? (
+                  <button onClick={() => navigateTo('team')} className={`${btn.primary} w-full !rounded-xl !py-3.5 !text-[15px]`}>My team <ArrowRight className="w-4 h-4" /></button>
+                ) : seasonOver ? (
                   <button onClick={() => navigateTo('leaderboard')} className={`${btn.primary} w-full !rounded-xl !py-3.5 !text-[15px]`}>Final ladder <ArrowRight className="w-4 h-4" /></button>
                 ) : remindHref ? (
                   <>

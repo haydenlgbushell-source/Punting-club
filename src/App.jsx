@@ -33,7 +33,7 @@ import {
 import { buildSlipPrompt } from './lib/slipPrompt.js';
 import { pushState, enablePush, disablePush, registerServiceWorker, resyncPush } from './lib/push.js';
 import { betStatus } from './lib/betMath.js';
-import { seasonState, seasonLabel, openCompetitions } from './lib/season.js';
+import { seasonState, seasonLabel, openCompetitions, seasonStartLabel } from './lib/season.js';
 import { weeklyBudget } from './lib/weeklyLimit.js';
 import BetBudget, { money } from './components/BetBudget.jsx';
 import { oauthEnabled, oauthProviders, startOAuth, isOAuthReturn, finishOAuthFromUrl } from './lib/supabaseClient.js';
@@ -1772,7 +1772,15 @@ export default function PuntingClub() {
   })();
   const currentWeekBettorIdx = currentWeekNum;
   // Season finished (closed by an admin, or past its last week): no turns, no bets.
-  const seasonOver = seasonState(activeCompetitions.find(c => c.code === effectiveViewedCode)).over;
+  const viewedSeason = seasonState(activeCompetitions.find(c => c.code === effectiveViewedCode));
+  const seasonOver = viewedSeason.over;
+  // Before the start date nobody can bet (the server refuses too).
+  const seasonNotStarted = viewedSeason.notStarted;
+  const seasonStartsOn = seasonNotStarted ? seasonStartLabel(activeCompetitions.find(c => c.code === effectiveViewedCode)) : null;
+  const openBetAnalyzer = (open = true) => {
+    if (open && seasonNotStarted) { showToast(`The season hasn’t started yet. Betting opens ${seasonStartsOn}.`, 'info'); return; }
+    setShowBetAnalyzer(open);
+  };
   // Teams can skip the rotation: then nobody has "a turn" and anyone with
   // betting rights places the week's bet.
   const anyoneCanBet = !!(viewedMyTeam?.id && viewedMyTeam.id in anyoneCanBetSaved
@@ -1888,7 +1896,7 @@ export default function PuntingClub() {
     // Nav
     navigateTo, goBack, navHistory,
     // Modals
-    setShowSignupModal, setSignupMode, setShowBetAnalyzer, setShowLoginModal, showToast,
+    setShowSignupModal, setSignupMode, setShowBetAnalyzer: openBetAnalyzer, setShowLoginModal, showToast, seasonNotStarted, seasonStartsOn,
     // Competitions
     activeCompetitions, effectiveViewedCode, switchViewedCompetition, switchViewedTeam,
     teamsInViewedComp, viewedMyTeam, userCompetitions,
@@ -4653,7 +4661,7 @@ export default function PuntingClub() {
       <MobileTabBar
         activeNav={activeNav}
         onNavigate={navigateTo}
-        onBet={() => isLoggedIn ? setShowBetAnalyzer(true) : (setSignupMode('create'), setShowSignupModal(true))}
+        onBet={() => isLoggedIn ? openBetAnalyzer(true) : (setSignupMode('create'), setShowSignupModal(true))}
         teamBadge={viewedRole === 'captain' ? pendingMembers.length : 0}
         isLoggedIn={isLoggedIn}
         onJoin={() => { setSignupMode('join'); setShowSignupModal(true); }}

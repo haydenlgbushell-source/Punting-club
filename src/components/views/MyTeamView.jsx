@@ -23,7 +23,7 @@ const MyTeamView = ({
     activeCompetitions, effectiveViewedCode, switchViewedCompetition,
     teamsInViewedComp, viewedMyTeam, switchViewedTeam, userCompetitions,
     teamMembers, myTeamName, myTeamData, myBetBudget, allDepositsConfirmed,
-    currentWeekNum, currentWeekBettorIdx, anyoneCanBet, seasonOver, nextWedCutoff,
+    currentWeekNum, currentWeekBettorIdx, anyoneCanBet, seasonOver, nextWedCutoff, seasonNotStarted, seasonStartsOn,
     setShowBetAnalyzer, setShowLoginModal,
     approveMember, rejectMember, toggleDepositPaid, updateMemberRole, makeCaptain, removeMember, leaveTeam,
     unfinaliseTeam, shareBet,
@@ -202,6 +202,12 @@ const MyTeamView = ({
         )}
 
         {/* Season over: no turns and no bet button */}
+        {seasonNotStarted && (
+          <p className="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-4 py-3 mb-4 text-sm">
+            <b>The season starts {seasonStartsOn}.</b> Betting opens then, so use the time to get everyone joined and deposits paid.
+          </p>
+        )}
+
         {seasonOver && (
           <section className="bg-brand-800 text-white rounded-2xl p-5 mb-4">
             <p className="font-display text-xs font-bold uppercase tracking-[0.14em] text-gold-400">Season finished</p>
