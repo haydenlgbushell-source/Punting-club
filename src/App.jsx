@@ -41,7 +41,7 @@ import { seasonState, seasonLabel, openCompetitions, seasonStartLabel } from './
 import { weeklyBudget } from './lib/weeklyLimit.js';
 import BetBudget, { money } from './components/BetBudget.jsx';
 import { oauthEnabled, oauthProviders, startOAuth, isOAuthReturn, finishOAuthFromUrl } from './lib/supabaseClient.js';
-import { nextCutoff, ageOn, formatAuDateTime, formatCutoff } from './lib/auTime.js';
+import { nextCutoff, formatAuDateTime, formatCutoff } from './lib/auTime.js';
 import { whatsappUrl, smsUrl, shareOrCopy } from './lib/share.js';
 import { Trophy, Zap, Users, TrendingUp, ArrowRight, Menu, X, Sparkles, RotateCcw, CheckCircle, AlertCircle, Clock, ChevronDown, ChevronUp, Shield, Eye, Edit3, Lock, UserCheck, Activity, Database, Bell, Search, Filter, MoreVertical, Download, RefreshCw, Hash, DollarSign, FileText, Share2, Crown, LogOut, Home, BookOpen, BarChart3, ChevronRight, Building2, Smartphone, XCircle, MinusCircle, Loader2, User, MapPin, Star, CalendarRange, LayoutDashboard, Settings2, HelpCircle, Camera, Image as ImageIcon, ChevronLeft, MessageCircle, MessageSquare } from 'lucide-react';
 
@@ -104,7 +104,7 @@ export default function PuntingClub() {
   const [activeCompetitions, setActiveCompetitions] = useState([]);
   const [currentTeamId, setCurrentTeamId] = useState(null);
   const [formData, setFormData] = useState({
-    firstName: '', lastName: '', phone: '', dob: '', postcode: '',
+    firstName: '', lastName: '', phone: '', dob: '', postcode: '', over18: false,
     email: '', password: '', confirmPassword: '',
     teamName: '', teamCode: '', buyInMode: 'captain', // captain | split
     competitionCode: '',
@@ -521,8 +521,7 @@ export default function PuntingClub() {
     setApiError(null);
     const phoneCheck = validatePhone(formData.phone);
     if (!phoneCheck.valid) { setApiError('Please enter a valid Australian mobile number, like 0412 345 678.'); return; }
-    const age = ageOn(formData.dob);
-    if (age === null || age < 18) { setApiError('You must be 18 or over to join.'); return; }
+    if (!formData.over18) { setApiError('Please confirm you are 18 or over to join.'); return; }
     setSignupStep(2);
   };
 
@@ -544,9 +543,7 @@ export default function PuntingClub() {
       if (!formData.password)          { setApiError('Please enter a password.'); return; }
       if (formData.password.length < 8) { setApiError('Password must be at least 8 characters.'); return; }
     }
-    const age = ageOn(formData.dob);
-    if (age === null) { setApiError('Please enter your date of birth.'); return; }
-    if (age < 18) { setApiError('You must be 18 or over to join Punting Club.'); return; }
+    if (!formData.over18) { setApiError('Please confirm you are 18 or over to join Punting Club.'); return; }
     if (signupMode === 'create' && !formData.teamName?.trim()) { setApiError('Please enter a team name.'); return; }
     if (signupMode === 'create' && !formData.competitionCode) { setApiError('Please choose the competition your team is entering.'); return; }
     if (signupMode === 'join'   && !formData.teamCode?.trim()) { setApiError('Please enter a team code.'); return; }
@@ -561,8 +558,7 @@ export default function PuntingClub() {
           firstName:       formData.firstName.trim(),
           lastName:        formData.lastName.trim(),
           email:           formData.email?.trim() || null,
-          dob:             formData.dob || null,
-          postcode:        formData.postcode?.trim() || null,
+          over18:          !!formData.over18,
           teamName:        signupMode === 'create' ? formData.teamName.trim() : null,
           teamCode:        signupMode === 'join'   ? formData.teamCode.trim().toUpperCase() : null,
           buyInMode:       formData.buyInMode || 'split',
@@ -586,8 +582,7 @@ export default function PuntingClub() {
         firstName:       formData.firstName.trim(),
         lastName:        formData.lastName.trim(),
         email:           formData.email?.trim() || null,
-        dob:             formData.dob || null,
-        postcode:        formData.postcode?.trim() || null,
+        over18:          !!formData.over18,
         teamName:        signupMode === 'create' ? formData.teamName.trim() : null,
         teamCode:        signupMode === 'join'   ? formData.teamCode.trim().toUpperCase() : null,
         buyInMode:       formData.buyInMode || 'split',
@@ -600,7 +595,7 @@ export default function PuntingClub() {
 
       setShowSignupModal(false); setArrivedByInvite(false);
       setSignupMode(null);
-      setFormData({ firstName:'', lastName:'', phone:'', dob:'', postcode:'', email:'', password:'', confirmPassword:'', teamName:'', teamCode:'', buyInMode:'captain', competitionCode:'' });
+      setFormData({ firstName:'', lastName:'', phone:'', dob:'', postcode:'', over18:false, email:'', password:'', confirmPassword:'', teamName:'', teamCode:'', buyInMode:'captain', competitionCode:'' });
 
       if (signupMode === 'create' && team) {
         const enrichedUser = { ...user, role:'captain', teamId: team.id, teamCode, teamName, firstName: formData.firstName.trim(), lastName: formData.lastName.trim(), competitionCode: formData.competitionCode || null };
@@ -2550,7 +2545,7 @@ export default function PuntingClub() {
                             <div key={u.phone} className="flex items-center justify-between bg-gray-50 rounded-lg px-3 py-2.5">
                               <div>
                                 <p className="text-sm font-semibold">{u.name}</p>
-                                <p className="text-xs text-slate-500">{u.phone} · {u.team} · DOB: {u.dob}</p>
+                                <p className="text-xs text-slate-500">{u.phone} · {u.team} {u.dob ? ` · DOB: ${u.dob}` : ''}</p>
                               </div>
                               <div className="flex gap-2">
                                 <button onClick={() => setKycStatus(u.phone,'verified')} className="bg-green-500/20 border border-green-500/40 text-green-700 px-2.5 py-1 rounded-lg text-xs font-semibold">✓ Verify</button>
@@ -2798,8 +2793,8 @@ export default function PuntingClub() {
                               <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-0.5 text-xs text-slate-500">
                                 <span className="flex items-center gap-1"><Smartphone className="w-3 h-3" /> {u.phone}</span>
                                 <span className="flex items-center gap-1"><Trophy className="w-3 h-3" /> {u.team}</span>
-                                <span className="flex items-center gap-1"><CalendarRange className="w-3 h-3" /> DOB: {u.dob}</span>
-                                <span>📍 {u.postcode}</span>
+                                {u.dob && <span className="flex items-center gap-1"><CalendarRange className="w-3 h-3" /> DOB: {u.dob}</span>}
+                                {u.postcode && <span>📍 {u.postcode}</span>}
                                 <span>📆 Joined: {u.joinedAt}</span>
                               </div>
                             </div>
@@ -3794,16 +3789,10 @@ export default function PuntingClub() {
               </div>
             ))}
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-brand-700 mb-1">Date of Birth *</label>
-                <input type="date" required value={formData.dob} onChange={e => setFormData(p => ({...p, dob: e.target.value}))} className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-brand-500/50" />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-brand-700 mb-1">Postcode *</label>
-                <input type="text" required value={formData.postcode} onChange={e => setFormData(p => ({...p, postcode: e.target.value}))} className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-brand-500/50 placeholder-slate-400" placeholder="2000" />
-              </div>
-            </div>
+            <label className="flex items-start gap-3 bg-brand-50 border border-brand-100 rounded-lg px-3 py-3 cursor-pointer">
+              <input type="checkbox" required checked={!!formData.over18} onChange={e => setFormData(p => ({...p, over18: e.target.checked}))} className="mt-0.5 w-5 h-5 accent-brand-700 flex-shrink-0" />
+              <span className="text-sm text-slate-800"><span className="font-semibold">I'm 18 or over</span><span className="block text-xs text-slate-500 mt-0.5">Punting Club is for adults only.</span></span>
+            </label>
 
             <button type="submit" className="w-full bg-brand-700 hover:bg-brand-800 text-white font-bold py-3 rounded-xl transition-all text-sm">
               Next
