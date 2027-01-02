@@ -91,3 +91,12 @@ test('join request: only the captain is told, with the person\'s name', async ()
   assert.equal(sent[0].title, 'Alex Ng wants to join Bush Gonna Win');
   assert.equal(sent[0].url, '/?nav=team');
 });
+
+test('weekly results alert goes to every active member of the competition once', async () => {
+  const { notifyWeeklyResults } = require('./push');
+  sent.length = 0;
+  const n = await notifyWeeklyResults(fakeDb(tables), 'c1', 4, { title: 'Week 4 results are in', body: 'Biggest win: X $10.' });
+  assert.equal(n, 4);
+  assert.deepEqual(sent.map(s => s.endpoint).sort(), ['https://push/u1', 'https://push/u2', 'https://push/u3', 'https://push/u4']);
+  assert.ok(sent.every(s => s.url === '/?nav=weekly' && s.tag === 'results-c1-4'));
+});

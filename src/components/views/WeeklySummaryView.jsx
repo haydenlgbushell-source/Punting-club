@@ -6,6 +6,9 @@ import { Page, PageHeader, Card } from '../ui.jsx';
 import { weekResults } from '../../lib/weekResults.js';
 import { weekStartDate } from '../../lib/auTime.js';
 import { seasonState, seasonLabel } from '../../lib/season.js';
+import { Share2 } from 'lucide-react';
+import { summarise, fromLadderRows, resultsShareText } from '../../lib/resultsCard.js';
+import { shareResultsImage } from '../../lib/resultsImage.js';
 
 const money = (c) => `$${(c / 100).toLocaleString('en-AU', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
@@ -18,8 +21,9 @@ const WeeklySummaryView = () => {
     isLoggedIn,
     activeCompetitions, effectiveViewedCode, switchViewedCompetition,
     teamsInViewedComp, viewedMyTeam, switchViewedTeam,
-    leaderboardTeams, myTeamName, currentWeekNum,
+    leaderboardTeams, myTeamName, currentWeekNum, showToast,
   } = useApp();
+  const [sharing, setSharing] = useState(false);
 
   const comp = activeCompetitions.find(c => c.code === effectiveViewedCode);
   // Once the season is over, stop at its last week (every week is finished).
@@ -34,6 +38,18 @@ const WeeklySummaryView = () => {
   const isCurrent = !over && week === thisWeek;
   const weeks = Array.from({ length: Math.max(1, thisWeek) }, (_, i) => i + 1);
   const startLabel = comp?.start_date ? weekStartDate(comp.start_date, week) : null;
+
+  // A picture of the week's results (top 3 and biggest win) for the group chat.
+  const shareWeek = async () => {
+    setSharing(true);
+    try {
+      const summary = summarise(fromLadderRows(leaderboardTeams), week);
+      const how = await shareResultsImage(summary, comp?.name, resultsShareText(summary, comp?.name));
+      if (how === 'downloaded') showToast?.('Picture saved. Post it in your group chat.', 'success');
+    } catch (_) {
+      showToast?.('Couldn’t make the picture. Try again.', 'error');
+    } finally { setSharing(false); }
+  };
 
   const result = (r) => {
     if (r.kind === 'won') return <><p className="font-display text-xl font-bold text-green-700 tabular-nums">+{money(r.returnCents)}</p><span className={`${TAG} bg-green-50 text-green-800`}>Won</span></>;
@@ -92,6 +108,15 @@ const WeeklySummaryView = () => {
                 </div>
               ))}
             </Card>
+          )}
+
+          {!isCurrent && stats.bets > 0 && (
+            <button
+              type="button" onClick={shareWeek} disabled={sharing}
+              className="w-full h-12 rounded-2xl bg-brand-800 hover:bg-brand-700 disabled:opacity-60 text-white text-sm font-bold flex items-center justify-center gap-2"
+            >
+              <Share2 className="w-4 h-4" aria-hidden="true" /> {sharing ? 'Making the picture…' : `Share week ${week} results`}
+            </button>
           )}
         </div>
 

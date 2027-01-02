@@ -906,12 +906,12 @@ export default function PuntingClub() {
     }
   };
 
-  // Tapping a notification opens /?nav=team or /?nav=leaderboard.
+  // Tapping a notification opens /?nav=team, /?nav=leaderboard or /?nav=weekly (Results).
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
       const nav = params.get('nav');
-      if (!['team', 'leaderboard'].includes(nav)) return;
+      if (!['team', 'leaderboard', 'weekly'].includes(nav)) return;
       setActiveNav(nav);
       params.delete('nav');
       const qs = params.toString();
