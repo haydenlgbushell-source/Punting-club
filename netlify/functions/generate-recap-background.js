@@ -14,6 +14,7 @@ const { weekAt, calcCurrentWeek } = require('../../src/lib/auTime.js');
 const { betStatus, betReturn } = require('../../src/lib/betMath.js');
 const { summarise, resultsAlert } = require('../../src/lib/resultsCard.js');
 const { notifyWeeklyResults } = require('./lib/push');
+const { seasonAwards, awardLines } = require('../../src/lib/awards.js');
 
 const calcWeekFromTimestamp = (submittedAt, compStartDate) =>
   (submittedAt && compStartDate) ? weekAt(new Date(submittedAt).getTime(), compStartDate) : null;
@@ -37,7 +38,8 @@ function sanitizeRecapHTML(html) {
     .replace(/(href|src)\s*=\s*(['"])\s*javascript:[^'"]*\2/gi, '$1="#"');
 }
 
-async function generateRecapHTML(apiKey, comp, weekNumber, weekData, seasonStandings) {
+async function generateRecapHTML(apiKey, comp, weekNumber, weekData, seasonStandings, awards = []) {
+  const finalWeek = !!(comp.weeks && weekNumber >= comp.weeks);
   const prompt = `You are the Punting Club weekly match reporter. Write a punchy, pub-friendly weekly recap.
 
 Competition: ${comp.name}${comp.pub ? ` at ${comp.pub}` : ''}
@@ -53,7 +55,10 @@ ${weekData.map(d => {
 
 SEASON STANDINGS (after Week ${weekNumber}):
 ${seasonStandings.map((t, i) => `${i + 1}. ${t.teamName} — ${formatCents(t.totalWon)}`).join('\n')}
-
+${finalWeek && awards.length ? `
+This is the FINAL week of the season. SEASON AWARDS:
+${awards.map(l => `• ${l}`).join('\n')}
+` : ''}
 RULES:
 - Output ONLY the HTML content (no wrapping <html>, <body>, or <style> tags)
 - Use Tailwind CSS classes for all styling
@@ -61,7 +66,8 @@ RULES:
 - Tone: fun Australian pub banter, sports language, keep it under 300 words
 - Use these color conventions: green for wins, red for losses, brand-600 (#1a5632) for highlights
 - Structure with clear sections using headers, no bullet lists — make it read like a match report
-- Wrap the entire output in a single <div> with class "space-y-4"`;
+- Wrap the entire output in a single <div> with class "space-y-4"${finalWeek && awards.length ? `
+- This is the season finale: crown the champion, and finish with a "Season awards" section that names every award above` : ''}`;
 
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
@@ -226,6 +232,19 @@ exports.handler = async (event) => {
         await new Promise(r => setTimeout(r, 5000));
       }
 
+      // Season awards, for the final week's report.
+      const awards = awardLines(seasonAwards(enrichedTeams.map(t => ({
+        team: t.teamName,
+        totalCents: t.totalWon,
+        bets: t.bets.filter(b => b.overall_status !== 'rejected').map(b => ({
+          legs: (b.bet_legs || []).map(l => ({ selection: l.selection, odds: l.odds, status: l.status })),
+          combinedOdds: b.combined_odds,
+          overallStatus: b.overall_status,
+          weekNumber: b.week_number,
+          returnCents: b.actual_return || 0,
+        })),
+      }))));
+
       // The "results are in" alert goes once, on the scheduled run (not when an
       // admin regenerates a report), whether or not the written report works.
       const sendAlert = async () => {
@@ -246,7 +265,7 @@ exports.handler = async (event) => {
       let html = null;
       if (apiKey) {
         try {
-          html = sanitizeRecapHTML(await generateRecapHTML(apiKey, comp, recapWeek, weekData, seasonStandings));
+          html = sanitizeRecapHTML(await generateRecapHTML(apiKey, comp, recapWeek, weekData, seasonStandings, awards));
         } catch (e) {
           console.error(`[generate-recap] Claude error for ${comp.name}:`, e.message);
         }

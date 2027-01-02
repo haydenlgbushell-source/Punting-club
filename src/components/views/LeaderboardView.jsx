@@ -9,6 +9,7 @@ import LegDot from '../LegDot.jsx';
 import BetSlipCard from '../BetSlipCard.jsx';
 import JackpotCard from '../JackpotCard.jsx';
 import WinnersCard from '../WinnersCard.jsx';
+import AwardsCard from '../AwardsCard.jsx';
 import { PAYOUT_SPLITS } from '../../lib/jackpot.js';
 import SwitcherDropdown from '../SwitcherDropdown.jsx';
 import { useApp } from '../../context/AppContext.jsx';
@@ -365,6 +366,8 @@ const LeaderboardView = () => {
             <span>· Tap a team to see every bet</span>
           </p>
         )}
+
+        <AwardsCard teams={enrichedLeaderboardTeams} over={seasonState(comp).over} className="mt-5" />
     </Page>
   );
 };
