@@ -5,6 +5,7 @@ const { corsHeaders, rateLimit, bearerToken, safeEqual } = require('./security')
 const { ageOn } = require('../../src/lib/auTime.js');
 const { seasonState } = require('../../src/lib/season.js');
 const { notifyJoinRequest } = require('./lib/push');
+const resetEmail = require('./lib/resetEmail');
 
 // Verify the caller's Supabase access token and return their auth user, or null.
 // Used to authorise actions that must only touch the caller's own account.
@@ -263,6 +264,7 @@ exports.handler = async (event) => {
     signup:         { max: 5,  windowMs: 60_000 },
     admin_login:    { max: 6,  windowMs: 60_000 },
     reset_password: { max: 4,  windowMs: 60_000 },
+    complete_reset: { max: 6,  windowMs: 60_000 },
     change_password:{ max: 6,  windowMs: 60_000 },
   };
   if (RATE_LIMITS[action]) {
@@ -459,15 +461,52 @@ exports.handler = async (event) => {
       })};
     }
 
-    // ── RESET PASSWORD ───────────────────────────────────────────────────────
+    // ── RESET PASSWORD (step 1: email a link) ───────────────────────────────
+    // Auth addresses are made from the mobile number and can't get mail, so we
+    // get a one-time recovery token from Supabase (generateLink sends nothing)
+    // and email a link to the member's real address (users.email) ourselves.
+    // The reply is the same whether or not the number is registered, so this
+    // can't be used to find out who is a member. See lib/resetEmail.js.
     if (action === 'reset_password') {
       const { phone } = payload;
       if (!phone || !String(phone).trim()) return { statusCode: 400, headers: HEADERS, body: JSON.stringify({ error: 'Mobile number is required.' }) };
-      // Accounts use phone-derived addresses that can't receive email, and no SMS
-      // provider is configured — so resets are done by a club admin (Users tab →
-      // Reset Pwd issues a temporary password). Same reply for every number so
-      // this can't be used to find out who is registered.
-      return { statusCode: 200, headers: HEADERS, body: JSON.stringify({ success: true, message: 'Ask your club admin or captain to reset your password. They can issue you a temporary one.' }) };
+      if (!resetEmail.emailConfigured()) {
+        return { statusCode: 200, headers: HEADERS, body: JSON.stringify({ success: true, mode: 'admin', message: 'Ask your club admin or captain to reset your password. They can issue you a temporary one.' }) };
+      }
+      const sameReply = { statusCode: 200, headers: HEADERS, body: JSON.stringify({ success: true, mode: 'email', message: 'If that mobile number has a Punting Club account with an email address, we’ve emailed it a reset link. The link works once and runs out in 1 hour. Check your junk folder too.' }) };
+      const cleanPhone = normalisePhone(phone);
+      if (!/^04\d{8}$/.test(cleanPhone)) return sameReply;
+      try {
+        const { data: user } = await supabase.from('users').select('id, first_name, phone, email, active').eq('phone', cleanPhone).maybeSingle();
+        if (!user || user.active === false || isEmail(user.email) || !user.email) return sameReply;
+        const { data: link, error: linkErr } = await supabase.auth.admin.generateLink({ type: 'recovery', email: `${cleanPhone}@puntingclub.app` });
+        const tokenHash = link?.properties?.hashed_token;
+        if (linkErr || !tokenHash) { console.error('reset_password: generateLink failed', linkErr?.message); return sameReply; }
+        const mail = resetEmail.buildResetEmail({ firstName: user.first_name, phone: cleanPhone, link: resetEmail.resetLink(tokenHash) });
+        const sent = await resetEmail.sendEmail({ to: user.email, ...mail });
+        if (!sent.ok) console.error('reset_password: email failed', sent.error);
+      } catch (e) {
+        console.error('reset_password error:', e.message);
+      }
+      return sameReply;
+    }
+
+    // ── RESET PASSWORD (step 2: set the new password from the link) ─────────
+    if (action === 'complete_reset') {
+      const { token, newPassword } = payload;
+      const fail = (msg, code = 400) => ({ statusCode: code, headers: HEADERS, body: JSON.stringify({ error: msg }) });
+      if (!token || typeof token !== 'string' || token.length > 200) return fail('This reset link isn’t valid. Ask for a new one from the login screen.');
+      if (!newPassword || String(newPassword).length < 8 || String(newPassword).length > 128) return fail('Password must be 8–128 characters.');
+      // Throwaway client: verifyOtp stores the member's session on its client.
+      const { data: otp, error: otpErr } = await sessionClient().auth.verifyOtp({ token_hash: token, type: 'recovery' });
+      const authUser = otp?.user;
+      if (otpErr || !authUser) return fail('This reset link has run out or was already used. Ask for a new one from the login screen.');
+      const { data: user } = await supabase.from('users').select('id, phone, active').eq('id', authUser.id).maybeSingle();
+      if (!user) return fail('We couldn’t find that account. Please contact the club.', 404);
+      if (user.active === false) return fail('This account has been switched off. Ask the club if you think that’s a mistake.', 403);
+      const { error: pwErr } = await supabase.auth.admin.updateUserById(authUser.id, { password: String(newPassword) });
+      if (pwErr) return fail(pwErr.message);
+      return { statusCode: 200, headers: HEADERS, body: JSON.stringify({ success: true, phone: user.phone }) };
     }
 
     // ── VERIFY SESSION ───────────────────────────────────────────────────────
