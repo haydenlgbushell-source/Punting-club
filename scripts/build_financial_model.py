@@ -2,6 +2,7 @@
 Punting Club — Competition Format Financial Model
 Compares 4 formats: Annual | Bi-Annual | Quarterly | Monthly
 """
+import os
 import openpyxl
 from openpyxl.styles import (
     Font, PatternFill, Alignment, Border, Side, numbers
@@ -629,7 +630,8 @@ for label, value in ASSUMPTIONS:
 
 
 # ── Save ──────────────────────────────────────────────────────────────────────
-outpath = "/home/user/Punting-club/public/punting-club-financial-model.xlsx"
+# Saved next to this script, never into public/ (anything there is served on the live site).
+outpath = os.path.join(os.path.dirname(os.path.abspath(__file__)), "punting-club-financial-model.xlsx")
 wb.save(outpath)
 print(f"Saved: {outpath}")
 
