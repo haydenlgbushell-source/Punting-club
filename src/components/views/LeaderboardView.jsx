@@ -1,13 +1,14 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { betStatus } from '../../lib/betMath.js';
 import { formatAuDateTime } from '../../lib/auTime.js';
-import { Trophy, Users, Crown, ChevronDown, Star } from 'lucide-react';
+import { Trophy, Users, Crown, ChevronDown, Star, Tv } from 'lucide-react';
 import { ladderStandings, betOfTheWeek, teamForm, hasBetIn } from '../../lib/ladder.js';
 import Badge from '../Badge.jsx';
 import { seasonLabel, seasonState } from '../../lib/season.js';
 import LegDot from '../LegDot.jsx';
 import BetSlipCard from '../BetSlipCard.jsx';
 import JackpotCard from '../JackpotCard.jsx';
+import WinnersCard from '../WinnersCard.jsx';
 import { PAYOUT_SPLITS } from '../../lib/jackpot.js';
 import SwitcherDropdown from '../SwitcherDropdown.jsx';
 import { useApp } from '../../context/AppContext.jsx';
@@ -114,6 +115,12 @@ const LeaderboardView = () => {
           eyebrow={[comp?.name, weekLabel].filter(Boolean).join(' · ')}
           title="Ladder"
           subtitle={subtitle}
+          actions={comp?.code ? (
+            <a href={`/?tv=${encodeURIComponent(comp.code)}`} target="_blank" rel="noopener noreferrer"
+              className="hidden md:inline-flex items-center gap-1.5 bg-white border border-gray-300 hover:border-brand-400 text-slate-700 hover:text-brand-800 font-semibold rounded-full px-4 py-2 text-sm transition-colors">
+              <Tv className="w-4 h-4" aria-hidden="true" /> Pub TV screen
+            </a>
+          ) : null}
         />
         {lastChecked && (
           <p className="text-slate-400 text-xs -mt-4 mb-4" title={resultLog.slice(0, 3).map(l => `${l.time} — ${l.message}`).join('\n')}>
@@ -145,7 +152,9 @@ const LeaderboardView = () => {
           />
         )}
 
-        <JackpotCard comp={comp} compact className="mb-4" />
+        {seasonState(comp).over
+          ? <WinnersCard comp={comp} teams={enrichedLeaderboardTeams} className="mb-4" />
+          : <JackpotCard comp={comp} compact className="mb-4" />}
 
         {bestBet && (
           <div className="bg-brand-900 text-white rounded-2xl p-4 mb-4 flex items-center gap-3">

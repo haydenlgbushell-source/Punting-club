@@ -4,6 +4,7 @@ import { Page, PageHeader, Card, RankBadge, btn, useCountdown } from '../ui.jsx'
 import WeeklyRecapCard from '../WeeklyRecapCard.jsx';
 import { budgetHeadline } from '../BetBudget.jsx';
 import JackpotCard from '../JackpotCard.jsx';
+import WinnersCard from '../WinnersCard.jsx';
 import { jackpotFor, formatDollars } from '../../lib/jackpot.js';
 import { whatsappUrl, remindMessage } from '../../lib/share.js';
 import { ladderStandings } from '../../lib/ladder.js';
@@ -129,6 +130,8 @@ const HomeView = ({
           eyebrow={[comp?.name, seasonLabel(comp)].filter(Boolean).join(' · ')}
           title={`G'day, ${currentUser?.firstName || 'mate'}`}
         />
+
+        {seasonOver && <WinnersCard comp={comp} teams={enrichedLeaderboardTeams} className="mb-4" />}
 
         <div className="grid lg:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start">
           <div className="min-w-0 space-y-4">
