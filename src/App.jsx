@@ -8,6 +8,7 @@ import PermissionBadge from './components/PermissionBadge.jsx';
 import BetSlipCard from './components/BetSlipCard.jsx';
 import SlipPhotos from './components/SlipPhotos.jsx';
 import PasswordInput, { PasswordStrength } from './components/PasswordInput.jsx';
+import { ForgotPassword, ResetPasswordModal } from './components/PasswordReset.jsx';
 import SupportChat from './components/SupportChat.jsx';
 import { mapLeaderboardRows } from './lib/leaderboardRows.js';
 import FaqView from './components/views/FaqView.jsx';
@@ -69,6 +70,11 @@ export default function PuntingClub() {
   const [loginPhone, setLoginPhone] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginModal, setShowLoginModal] = useState(false);
+  const [showForgot, setShowForgot] = useState(false);
+  // Emailed reset links open /?reset=TOKEN (see netlify/functions/lib/resetEmail.js).
+  const [resetToken, setResetToken] = useState(() => {
+    try { return (new URLSearchParams(window.location.search).get('reset') || '').trim() || null; } catch (_) { return null; }
+  });
 
   // Signup
   const [showSignupModal, setShowSignupModal] = useState(false);
@@ -901,6 +907,18 @@ export default function PuntingClub() {
       setPushBusy(false);
     }
   };
+
+  // Take the reset token out of the address bar once it's been read, so it
+  // isn't left in history or shared by accident.
+  useEffect(() => {
+    if (!resetToken) return;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      params.delete('reset');
+      const qs = params.toString();
+      window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash);
+    } catch (_) { /* ignore */ }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Tapping a notification opens /?nav=team, /?nav=leaderboard or /?nav=weekly (Results).
   useEffect(() => {
@@ -3461,7 +3479,8 @@ export default function PuntingClub() {
 
       {/* LOGIN */}
       {showLoginModal && (
-        <Modal title="Login" onClose={() => { setShowLoginModal(false); setLoginPhone(''); setLoginPassword(''); setApiError(null); }}>
+        <Modal title={showForgot ? 'Forgot password' : 'Login'} onClose={() => { setShowLoginModal(false); setShowForgot(false); setLoginPhone(''); setLoginPassword(''); setApiError(null); }}>
+          {showForgot ? <ForgotPassword initialPhone={loginPhone} onBack={() => setShowForgot(false)} /> : (
           <form onSubmit={handleLogin} className="p-5 space-y-4">
             {apiError && (
               <div className="bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2.5 text-red-700 text-sm flex items-start gap-2">
@@ -3494,11 +3513,11 @@ export default function PuntingClub() {
             <div>
               <label className="block text-xs font-semibold text-brand-700 mb-1.5">Password</label>
               <PasswordInput required value={loginPassword} onChange={e => setLoginPassword(e.target.value)} autoComplete="current-password" className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-brand-500/50 placeholder-slate-400" placeholder="Your password" />
-              <a
-                href={`https://wa.me/61419163012?text=${encodeURIComponent(`Hi, I've forgotten my Punting Club password. My mobile is ${loginPhone || '[your mobile]'}.`)}`}
-                target="_blank" rel="noopener noreferrer"
+              <button
+                type="button"
+                onClick={() => { setApiError(null); setShowForgot(true); }}
                 className="inline-block mt-1.5 text-xs font-semibold text-brand-700 hover:underline"
-              >Forgot password? Message us on WhatsApp</a>
+              >Forgot password?</button>
             </div>
             <button type="submit" disabled={apiLoading} className="w-full bg-gold-500 hover:bg-gold-400 text-brand-950 font-bold py-2.5 rounded-lg transition-all disabled:opacity-60 flex items-center justify-center gap-2">{apiLoading ? <><Loader2 className="w-4 h-4 animate-spin" /> Logging in...</> : 'Log In'}</button>
             <div className="text-center">
@@ -3506,7 +3525,21 @@ export default function PuntingClub() {
               <button type="button" onClick={() => { setShowLoginModal(false); setSignupMode('create'); setShowSignupModal(true); }} className="text-brand-700 hover:text-brand-800 text-sm font-semibold">Create Account</button>
             </div>
           </form>
+          )}
         </Modal>
+      )}
+
+      {/* RESET PASSWORD (from the emailed link) */}
+      {resetToken && (
+        <ResetPasswordModal
+          token={resetToken}
+          onClose={() => setResetToken(null)}
+          onDone={(phone) => {
+            setResetToken(null);
+            showToast('Password changed. Log in with your new password.', 'success');
+            if (!isLoggedIn) { setLoginPhone(phone || ''); setLoginPassword(''); setApiError(null); setShowForgot(false); setShowLoginModal(true); }
+          }}
+        />
       )}
 
       {/* REQUEST A COMPETITION MODAL */}

@@ -65,7 +65,7 @@ const FaqView = ({ navHistory, goBack, navigateTo }) => (
           icon: <Settings2 className="w-4 h-4 text-brand-600" />,
           items: [
             { q: 'How do I update my name or password?', a: 'Click or tap your profile chip in the top-right corner of the navbar (your first initial in a circle). From there you can edit your display name and change your password.' },
-            { q: 'I forgot my password — what do I do?', a: 'Contact your competition admin or the pub running the competition. An admin can reset your password from the admin panel.' },
+            { q: 'I forgot my password — what do I do?', a: 'Tap Log In, then “Forgot password?”, and enter your mobile number. We’ll email a reset link to the email address on your account. The link works once and runs out in 1 hour. No email on your account? Your club admin can reset it from the admin panel.' },
             { q: 'The AI misread my bet slip — what do I do?', a: 'After uploading your screenshot, you can review and edit all extracted fields before confirming the submission. Make sure the odds, selection names, and stake are correct before hitting Submit.' },
             { q: 'Which browsers are supported?', a: 'Punting Club works on any modern browser — Chrome, Safari, Firefox, and Edge on both desktop and mobile. For the best experience on iOS, use Safari.' },
           ],

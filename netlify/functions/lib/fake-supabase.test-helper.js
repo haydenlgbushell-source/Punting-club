@@ -91,7 +91,10 @@ function createClient() {
     async signUp({ email, password }) { if (Object.values(DB.authUsers).some(u => u.email === email)) return { data: null, error: { message: 'User already registered' } }; const id = crypto.randomUUID(); DB.authUsers[id] = { email, password }; return { data: { user: { id, email } }, error: null }; },
     async signInWithPassword({ email, password }) { const e = Object.entries(DB.authUsers).find(([, u]) => u.email === email && u.password === password); if (!e) return { data: null, error: { message: 'Invalid login credentials' } }; return { data: { user: { id: e[0], email }, session: { access_token: `tok_${e[0]}`, refresh_token: `ref_${e[0]}` } }, error: null }; },
     async refreshSession({ refresh_token }) { const id = String(refresh_token).replace(/^ref_/, ''); return { data: { session: { access_token: `tok_${id}`, refresh_token: `ref_${id}` } }, error: null }; },
-    admin: { async updateUserById(id, v) { Object.assign(DB.authUsers[id] || {}, v); return { data: {}, error: null }; }, async deleteUser(id) { delete DB.authUsers[id]; return { error: null }; } },
+    // Recovery tokens: generateLink makes one, verifyOtp uses it up (single use, like Supabase).
+    async verifyOtp({ token_hash, type }) { const rec = (DB.recovery ||= {}); const id = type === 'recovery' && rec[token_hash]; if (!id) return { data: { user: null, session: null }, error: { message: 'Email link is invalid or has expired' } }; delete rec[token_hash]; return { data: { user: { id, email: DB.authUsers[id]?.email }, session: { access_token: `tok_${id}` } }, error: null }; },
+    admin: { async generateLink({ type, email }) { const e = Object.entries(DB.authUsers).find(([, u]) => u.email === email); if (!e) return { data: null, error: { message: 'User not found' } }; const h = `rec_${crypto.randomUUID()}`; (DB.recovery ||= {})[h] = e[0]; (DB.generated ||= []).push({ type, email, hashed_token: h }); return { data: { properties: { hashed_token: h } }, error: null }; },
+      async updateUserById(id, v) { Object.assign(DB.authUsers[id] || {}, v); return { data: {}, error: null }; }, async deleteUser(id) { delete DB.authUsers[id]; return { error: null }; } },
   };
   // Storage: DB.storage[bucket][path] = Buffer. Signed URLs are fake links.
   const store = (b) => ((DB.storage = DB.storage || {})[b] = DB.storage[b] || {});

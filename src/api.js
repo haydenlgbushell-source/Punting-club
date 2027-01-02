@@ -78,6 +78,7 @@ const call = async (endpoint, payload) => {
 export const apiSignUp         = (payload)       => call('auth', { action: 'signup', ...payload });
 export const apiLogin          = (phone, password) => call('auth', { action: 'login', phone, password });
 export const apiResetPassword  = (phone)         => call('auth', { action: 'reset_password', phone });
+export const apiCompleteReset  = (token, newPassword) => call('auth', { action: 'complete_reset', token, newPassword });
 export const apiVerifySession  = (userId)        => call('auth', { action: 'verify_session', userId });
 export const apiAdminLogin     = (id, password)  => call('auth', { action: 'admin_login', id, password });
 export const apiUpdateProfile  = (userId, updates) => call('auth', { action: 'update_profile', userId, ...updates });
