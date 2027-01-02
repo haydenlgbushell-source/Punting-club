@@ -68,3 +68,10 @@ body { margin: 0; background: #F4F6F4; font-family: 'Inter', sans-serif; }
   .bc-toast    { animation: none; opacity: 1; transform: none; }
   *, *::before, *::after { transition-duration: 0.01ms !important; }
 }
+
+/* Pub TV screen (/?tv=CODE): falling coins for a win, and the "Bet landed!" pop. */
+.tv-bit { position: absolute; top: -3rem; animation-name: tv-fall; animation-timing-function: linear; animation-iteration-count: 2; }
+@keyframes tv-fall { to { transform: translateY(110vh) rotate(540deg); } }
+.tv-pop { animation: tv-pop 0.5s cubic-bezier(.2,1.4,.4,1) both; }
+@keyframes tv-pop { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .tv-shower { display: none; } .tv-pop { animation: none; } }

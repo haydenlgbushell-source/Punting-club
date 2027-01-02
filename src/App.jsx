@@ -8,6 +8,7 @@ import PermissionBadge from './components/PermissionBadge.jsx';
 import BetSlipCard from './components/BetSlipCard.jsx';
 import PasswordInput, { PasswordStrength } from './components/PasswordInput.jsx';
 import SupportChat from './components/SupportChat.jsx';
+import { mapLeaderboardRows } from './lib/leaderboardRows.js';
 import FaqView from './components/views/FaqView.jsx';
 import CompetitionView from './components/views/CompetitionView.jsx';
 import HomeView from './components/views/HomeView.jsx';
@@ -770,21 +771,7 @@ export default function PuntingClub() {
   // ── LEADERBOARD REFRESH ───────────────────────────────────────────────────
   const LEADERBOARD_COLORS = ['from-yellow-400 to-yellow-600','from-gray-300 to-gray-500','from-amber-600 to-amber-800','from-brand-500 to-brand-700','from-brand-500 to-brand-700','from-brand-500 to-brand-700','from-brand-500 to-brand-700','from-brand-500 to-brand-700'];
 
-  const mapLeaderboardData = useCallback((data) => data.map((t, i) => ({
-    rank: t.rank, team: t.team_name, week: t.currentWeekBet?.overall_status === 'won' ? 'W' : t.currentWeekBet?.overall_status === 'lost' ? 'L' : 'P',
-    total: t.totalWonFormatted, color: LEADERBOARD_COLORS[i % LEADERBOARD_COLORS.length], members: t.memberCount,
-    weekHistory: t.weekHistory || [], id: t.id, teamCode: t.team_code,
-    bets: (t.bets || []).map(b => ({
-      id: b.id, type: b.bet_type, stake: `$${((b.stake||0)/100).toFixed(2)}`, combinedOdds: b.combined_odds,
-      estimatedReturn: `$${((b.estimated_return||0)/100).toFixed(2)}`, overallStatus: b.overall_status,
-      // Actual gross return (reduced for void legs; stake back if all void) from the server's shared rules
-      actualReturn: `$${((b.actual_return ?? 0)/100).toFixed(2)}`, returnReduced: !!b.return_reduced,
-      weekNumber: b.week_number, stakeCents: b.stake || 0, rejected: !!b.rejected, rejectionReason: b.rejection_reason || null,
-      submittedAt: formatAuDateTime(b.submitted_at), submittedAtIso: b.submitted_at || null,
-      submittedBy: b.submitted_by_name || null,
-      legs: (b.bet_legs||[]).map(l => ({ id: l.id, legNumber: l.leg_number, selection: l.selection, event: l.event, market: l.market, odds: l.odds, status: l.status, resultNote: l.result_note, eventDate: l.event_date, startTime: l.start_time, resultSourceUrl: l.result_source_url || null, needsReview: !!l.needs_review, settledBy: l.settled_by || null })),
-    })),
-  })), []);
+  const mapLeaderboardData = useCallback((data) => mapLeaderboardRows(data, LEADERBOARD_COLORS), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const refreshLeaderboard = useCallback(async (compCode, comps, { force = false } = {}) => {
     const code = compCode || currentUser?.competitionCode;
