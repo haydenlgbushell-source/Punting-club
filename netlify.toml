@@ -31,6 +31,12 @@
 [functions."generate-recap-scheduled"]
   schedule = "0 4 * * 3"
 
+# Bet reminders: Tuesday 7 pm and Wednesday 9 am Sydney time. Cron is UTC, so
+# this fires at both the daylight-saving and standard-time hours (all on a UTC
+# Tuesday) and the function sends only at the right Sydney hour.
+[functions."bet-reminders-scheduled"]
+  schedule = "0 8,9,22,23 * * 2"
+
 [[redirects]]
   from = "/api/auth"
   to = "/.netlify/functions/auth"
