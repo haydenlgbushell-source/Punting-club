@@ -2,7 +2,7 @@
 const { createClient } = require('@supabase/supabase-js');
 const { isUUID, isString, isEmail, isDate } = require('./validate');
 const { corsHeaders, rateLimit, bearerToken, safeEqual } = require('./security');
-const { ageOn } = require('../../src/lib/auTime.js');
+const { adultCheck } = require('../../src/lib/adult.js');
 const { seasonState } = require('../../src/lib/season.js');
 const { notifyJoinRequest } = require('./lib/push');
 
@@ -276,7 +276,7 @@ exports.handler = async (event) => {
 
     // ── SIGNUP ──────────────────────────────────────────────────────────────
     if (action === 'signup') {
-      const { phone, password, firstName, lastName, email, dob, postcode, teamName, teamCode, buyInMode, competitionCode } = payload;
+      const { phone, password, firstName, lastName, email, dob, postcode, over18, teamName, teamCode, buyInMode, competitionCode } = payload;
       if (!firstName || String(firstName).trim().length < 1 || String(firstName).length > 64)
         return { statusCode: 400, headers: HEADERS, body: JSON.stringify({ error: 'First name must be 1–64 characters.' }) };
       if (!lastName  || String(lastName).trim().length < 1  || String(lastName).length > 64)
@@ -284,10 +284,8 @@ exports.handler = async (event) => {
       if (!password  || String(password).length < 8 || String(password).length > 128)
         return { statusCode: 400, headers: HEADERS, body: JSON.stringify({ error: 'Password must be 8–128 characters.' }) };
       // Gambling-related service: members must be 18 or over.
-      const age = ageOn(dob);
-      if (age === null) return { statusCode: 400, headers: HEADERS, body: JSON.stringify({ error: 'Please enter your date of birth.' }) };
-      if (age < 18) return { statusCode: 400, headers: HEADERS, body: JSON.stringify({ error: 'You must be 18 or over to join Punting Club.' }) };
-      if (age > 120) return { statusCode: 400, headers: HEADERS, body: JSON.stringify({ error: 'Please check your date of birth.' }) };
+      const ageErr = adultCheck(dob, over18);
+      if (ageErr) return { statusCode: 400, headers: HEADERS, body: JSON.stringify({ error: ageErr }) };
       if (teamName && String(teamName).trim().length > 60)
         return { statusCode: 400, headers: HEADERS, body: JSON.stringify({ error: 'Team name must be 60 characters or fewer.' }) };
       const cleanPhone = normalisePhone(phone);
@@ -390,13 +388,11 @@ exports.handler = async (event) => {
       const { data: existingUser } = await supabase.from('users').select('*').eq('id', authUser.id).maybeSingle();
       if (existingUser) return { statusCode: 200, headers: HEADERS, body: JSON.stringify({ user: existingUser, team: null, alreadyRegistered: true }) };
 
-      const { phone, firstName, lastName, email, dob, postcode, teamName, teamCode, buyInMode, competitionCode } = payload;
+      const { phone, firstName, lastName, email, dob, postcode, over18, teamName, teamCode, buyInMode, competitionCode } = payload;
       if (!firstName || String(firstName).trim().length < 1 || String(firstName).length > 64) return fail('First name must be 1–64 characters.');
       if (!lastName  || String(lastName).trim().length < 1  || String(lastName).length > 64)  return fail('Last name must be 1–64 characters.');
-      const age = ageOn(dob);
-      if (age === null) return fail('Please enter your date of birth.');
-      if (age < 18) return fail('You must be 18 or over to join Punting Club.');
-      if (age > 120) return fail('Please check your date of birth.');
+      const ageErr = adultCheck(dob, over18);
+      if (ageErr) return fail(ageErr);
       if (teamName && String(teamName).trim().length > 60) return fail('Team name must be 60 characters or fewer.');
       const cleanPhone = normalisePhone(phone);
       if (!/^04\d{8}$/.test(cleanPhone)) return fail('Invalid mobile number. Please use format: 0412 345 678');
