@@ -3,6 +3,7 @@ import { betStatus } from '../../lib/betMath.js';
 import { CheckCircle, AlertCircle, AlertTriangle, Clock, Users, Edit3, Share2, User, ChevronLeft, ChevronDown, Crown, DollarSign, BarChart3, History, Target, Sparkles, MessageCircle } from 'lucide-react';
 import { whatsappUrl, remindMessage } from '../../lib/share.js';
 import BetSlipCard from '../BetSlipCard.jsx';
+import SlipPhotos from '../SlipPhotos.jsx';
 import PermissionBadge from '../PermissionBadge.jsx';
 import TeamSwitcher from '../TeamSwitcher.jsx';
 import { useApp } from '../../context/AppContext.jsx';
@@ -229,7 +230,8 @@ const MyTeamView = ({
                   </p>
                 )}
                 <BetSlipCard bet={bet} />
-                <div className="flex justify-end mt-1.5">
+                <div className="flex flex-wrap items-start justify-end gap-2 mt-1.5">
+                  <SlipPhotos betId={bet.id} className="flex-1 min-w-0" />
                   <button type="button" onClick={() => shareBet(bet)} className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-brand-700 border border-gray-300 bg-white px-3 py-1.5 rounded-lg">
                     <Share2 className="w-3 h-3" /> Share bet
                   </button>
@@ -371,7 +373,8 @@ const MyTeamView = ({
                           <div className="border border-gray-200 rounded-2xl overflow-hidden">
                             <BetSlipCard bet={bet} compact onCheckBet={null} />
                           </div>
-                          <div className="flex justify-end mt-2">
+                          <div className="flex flex-wrap items-start justify-end gap-2 mt-2">
+                            <SlipPhotos betId={bet.id} className="flex-1 min-w-0" />
                             <button
                               type="button"
                               onClick={() => shareBet(bet)}

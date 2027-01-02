@@ -8,6 +8,7 @@ const { corsHeaders, bearerToken, verifyAdminToken, triggerInternal } = require(
 const { overallFromLegs } = require('./lib/settle');
 const { notifyBetPlaced, notifyBetsWon, notifyJoinRequest, notifyBetRejected } = require('./lib/push');
 const { loadBetBoard, sendBetReminders } = require('./lib/betBoard');
+const slips = require('./lib/slips');
 const { betStatus, betReturn, STATUS_SHORT } = require('../../src/lib/betMath.js');
 const { weekAt, weekBoundsMs } = require('../../src/lib/auTime.js');
 const { weeklyBudget } = require('../../src/lib/weeklyLimit.js');
@@ -342,6 +343,7 @@ exports.handler = async (event) => {
           const betRes = await supabase.from('bets').select('id').in('team_id', teamIds);
           const betIds = (betRes.data || []).map(b => b.id);
           if (betIds.length) {
+            await slips.removeSlipsForBets(supabase, betIds);
             await supabase.from('bet_legs').delete().in('bet_id', betIds);
             await supabase.from('bets').delete().in('id', betIds);
           }
@@ -365,6 +367,7 @@ exports.handler = async (event) => {
         const { data: betRows } = await supabase.from('bets').select('id').eq('team_id', teamId);
         const betIds = (betRows || []).map(b => b.id);
         if (betIds.length) {
+          await slips.removeSlipsForBets(supabase, betIds);
           await supabase.from('bet_legs').delete().in('bet_id', betIds);
           await supabase.from('bets').delete().in('id', betIds);
         }
@@ -959,10 +962,65 @@ exports.handler = async (event) => {
           if (legsError) return error(legsError.message);
         }
 
+        // The bookmaker and their bet reference, read from the slip (the member can
+        // correct them). Saved on their own so a missing column never loses the bet.
+        const bookmaker = slips.cleanText(payload.bookmaker, 40);
+        const betReference = slips.cleanText(payload.betReference, 60);
+        if (bookmaker || betReference) {
+          const { error: refErr } = await supabase.from('bets').update({ bookmaker, bet_reference: betReference }).eq('id', bet.id);
+          if (!refErr) Object.assign(bet, { bookmaker, bet_reference: betReference });
+        }
+
         // Tell the rest of the team (never blocks or fails the bet).
         await notifyBetPlaced(supabase, bet);
 
         return json(bet);
+      }
+
+      // Keep one photo of the slip with the bet (sent one at a time, straight after
+      // submit_bet). Only the person who placed the bet, within two hours.
+      case 'save_bet_slip': {
+        const { betId, index, data: photo } = payload;
+        const actor = await getAuthUser(event);
+        if (!actor) return error('Please log in again.', 401);
+        if (isUUID(betId) !== null) return error('Invalid bet.');
+        const n = Number(index);
+        if (!Number.isInteger(n) || n < 0 || n >= slips.MAX_PHOTOS) return error('Invalid photo number.');
+        const { bytes, err: photoErr } = slips.decodeJpeg(photo);
+        if (photoErr) return error(photoErr);
+        const { data: betRow, error: betErr } = await supabase.from('bets').select('id, team_id, submitted_by, submitted_at, slip_paths').eq('id', betId).maybeSingle();
+        if (betErr && slips.missingColumn(betErr)) return json({ saved: false, reason: 'not_ready' });
+        if (betErr) return error(betErr.message);
+        if (!betRow || betRow.submitted_by !== actor.id) return error('Only the person who placed this bet can add its slip.', 403);
+        if (Date.now() - new Date(betRow.submitted_at).getTime() > slips.UPLOAD_WINDOW_MS) return error('Slip photos can only be added just after the bet is placed.', 409);
+        const path = slips.slipPath(betRow.team_id, betRow.id, n);
+        const { error: upErr } = await supabase.storage.from(slips.BUCKET).upload(path, bytes, { contentType: 'image/jpeg', upsert: true });
+        if (upErr) return error(`Photo not kept: ${upErr.message}`);
+        const paths = [...new Set([...(betRow.slip_paths || []), path])].sort();
+        const { error: saveErr } = await supabase.from('bets').update({ slip_paths: paths }).eq('id', betRow.id);
+        if (saveErr) return error(saveErr.message);
+        return json({ saved: true, count: paths.length });
+      }
+
+      // A bet's slip photos, bookmaker and reference. That team's members, plus
+      // the owner and campaign-manager admins (pub admins see no player details).
+      case 'get_bet_slip': {
+        const { betId } = payload;
+        if (isUUID(betId) !== null) return error('Invalid bet.');
+        const { data: betRow, error: betErr } = await supabase.from('bets').select('id, team_id, bookmaker, bet_reference, slip_paths').eq('id', betId).maybeSingle();
+        if (betErr && slips.missingColumn(betErr)) return json({ bookmaker: null, reference: null, photos: [] });
+        if (betErr) return error(betErr.message);
+        if (!betRow) return error('Bet not found.', 404);
+        let claims = null;
+        try { claims = verifyAdminToken(payload.adminToken); } catch (_) { /* not an admin */ }
+        if (claims) {
+          if (!adminMayDo(claims.role, 'update_bet_leg')) return error('Your admin login can’t see bet slips.', 403);
+        } else {
+          const denied = denyTeamRead(await teamAccess(event, {}, betRow.team_id), error);
+          if (denied) return denied;
+        }
+        const photos = await slips.signedSlipUrls(supabase, betRow.slip_paths || []);
+        return json({ bookmaker: betRow.bookmaker || null, reference: betRow.bet_reference || null, photos });
       }
 
       // Admin "Still to bet": every open competition's teams, not-yet-bet first.
