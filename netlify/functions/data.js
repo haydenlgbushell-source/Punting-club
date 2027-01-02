@@ -7,6 +7,7 @@ const { isUUID, isEnum, isString, isPositiveInt, isPositiveFloat, sanitizeUpdate
 const { corsHeaders, bearerToken, verifyAdminToken, triggerInternal } = require('./security');
 const { overallFromLegs } = require('./lib/settle');
 const { notifyBetPlaced, notifyBetsWon, notifyJoinRequest, notifyBetRejected } = require('./lib/push');
+const { loadBetBoard, sendBetReminders } = require('./lib/betBoard');
 const { betStatus, betReturn, STATUS_SHORT } = require('../../src/lib/betMath.js');
 const { weekAt, weekBoundsMs } = require('../../src/lib/auTime.js');
 const { weeklyBudget } = require('../../src/lib/weeklyLimit.js');
@@ -14,14 +15,15 @@ const { seasonState, seasonStartLabel } = require('../../src/lib/season.js');
 const PAYOUT_STRUCTURES = ['winner_takes_all', 'top2', 'top3']; // see src/lib/jackpot.js
 
 // What each admin login may do. The owner may do everything.
-const ADMIN_READS = new Set(['get_all_competitions', 'get_all_teams', 'get_all_users', 'get_all_bets', 'get_audit_log', 'get_competition_requests', 'get_admin_notifications']);
+const ADMIN_READS = new Set(['get_all_competitions', 'get_all_teams', 'get_all_users', 'get_all_bets', 'get_audit_log', 'get_competition_requests', 'get_admin_notifications', 'get_bet_board']);
 const ADMIN_ROLE_ACTIONS = {
   // Campaign manager: bets, players' ID checks and passwords, teams.
   campaign: new Set(['get_all_competitions', 'get_all_teams', 'get_all_users', 'get_all_bets', 'get_audit_log', 'get_admin_notifications',
     'update_team', 'update_bet_result', 'update_bet_leg', 'reject_bet', 'correct_bet', 'trigger_results_check',
+    'get_bet_board', 'send_bet_reminders',
     'update_kyc', 'update_user', 'admin_reset_password', 'add_audit', 'mark_notification_read', 'mark_all_notifications_read']),
   // Pub admin: competitions and the ladder. No player details.
-  pub_admin: new Set(['get_all_competitions', 'get_all_teams', 'get_competition_requests', 'get_admin_notifications',
+  pub_admin: new Set(['get_all_competitions', 'get_all_teams', 'get_competition_requests', 'get_admin_notifications', 'get_bet_board',
     'create_competition', 'update_competition_request', 'update_competition', 'update_competition_status', 'advance_week', 'generate_recap',
     'add_audit', 'mark_notification_read', 'mark_all_notifications_read']),
 };
@@ -140,6 +142,7 @@ exports.handler = async (event) => {
       'delete_team',
       'generate_recap',
       'trigger_results_check',
+      'get_bet_board','send_bet_reminders',
     ]);
     if (ADMIN_ACTIONS.has(action)) {
       try {
@@ -960,6 +963,25 @@ exports.handler = async (event) => {
         await notifyBetPlaced(supabase, bet);
 
         return json(bet);
+      }
+
+      // Admin "Still to bet": every open competition's teams, not-yet-bet first.
+      case 'get_bet_board': {
+        const board = await loadBetBoard(supabase);
+        // A pub admin sees teams, not players' mobile numbers.
+        if (payload.adminRole === 'pub_admin') {
+          return json(board.map(c => ({ ...c, teams: c.teams.map(t => ({ ...t, captain: t.captain ? { ...t.captain, phone: undefined } : null })) })));
+        }
+        return json(board);
+      }
+
+      // Admin "Remind": push a reminder now to teams with no bet in (or one team).
+      case 'send_bet_reminders': {
+        const { teamId, adminRole } = payload;
+        if (teamId != null && isUUID(teamId)) return error('Invalid team.');
+        const result = await sendBetReminders(supabase, { slot: 'manual', teamId: teamId || null });
+        await addAudit(adminRole, 'Bet Reminder Sent', teamId ? 'One team' : 'All teams still to bet', `${result.teams} team(s), ${result.sent} notification(s)`);
+        return json(result);
       }
 
       case 'get_team_bets': {
