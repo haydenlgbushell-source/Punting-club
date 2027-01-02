@@ -15,6 +15,7 @@ import HomeView from './components/views/HomeView.jsx';
 import LeaderboardView from './components/views/LeaderboardView.jsx';
 import WeeklySummaryView from './components/views/WeeklySummaryView.jsx';
 import MyTeamView from './components/views/MyTeamView.jsx';
+import StillToBetCard from './components/StillToBetCard.jsx';
 import { AppContext } from './context/AppContext.jsx';
 import { genCode, parseAnalysisJSON, validatePhone, calcCurrentWeek } from './utils.js';
 import {
@@ -30,6 +31,7 @@ import {
   apiGetAdminNotifications, apiMarkNotificationRead, apiMarkAllNotificationsRead,
   apiUpdateProfile, apiChangePassword, apiAdminResetPassword, apiOAuthStatus, apiOAuthRegister,
   apiGenerateRecap, apiTriggerResultsCheck, postWithAuth,
+  apiGetBetBoard, apiSendBetReminders,
 } from './api.js';
 import { buildSlipPrompt } from './lib/slipPrompt.js';
 import { pushState, enablePush, disablePush, registerServiceWorker, resyncPush } from './lib/push.js';
@@ -167,6 +169,9 @@ export default function PuntingClub() {
   const [adminLoginPw, setAdminLoginPw] = useState('');
   const [adminToken, setAdminToken] = useState(null);
   const [showAdminLogin, setShowAdminLogin] = useState(false);
+  const [betBoard, setBetBoard] = useState(null); // admin: each open comp's teams, still-to-bet first
+  const [betBoardState, setBetBoardState] = useState({ loading: false, error: null });
+  const [reminding, setReminding] = useState(null); // team id, or 'all', while a reminder sends
   const [adminTab, setAdminTab] = useState('dashboard'); // dashboard | teams | users | bets | competitions | security
   const [adminTeams, setAdminTeams] = useState([]);
   const [adminUsers, setAdminUsers] = useState([]);
@@ -1078,6 +1083,36 @@ export default function PuntingClub() {
     if (!isAdminLoggedIn || !adminToken) return;
     refreshAdminData(adminToken);
   }, [isAdminLoggedIn, adminToken, refreshAdminData]);
+
+  // "Still to bet this week" on the admin dashboard.
+  const refreshBetBoard = useCallback(async (token) => {
+    if (!token) return;
+    setBetBoardState({ loading: true, error: null });
+    try {
+      setBetBoard(await apiGetBetBoard(token));
+      setBetBoardState({ loading: false, error: null });
+    } catch (e) {
+      setBetBoardState({ loading: false, error: e.message });
+    }
+  }, []);
+  useEffect(() => {
+    if (!isAdminLoggedIn || !adminToken) return;
+    refreshBetBoard(adminToken);
+  }, [isAdminLoggedIn, adminToken, refreshBetBoard]);
+  const sendBetReminders = async (teamId) => {
+    setReminding(teamId || 'all');
+    try {
+      const { teams, sent } = await apiSendBetReminders(teamId, adminToken);
+      if (!teams) showToast('That team has bet now, so no reminder was needed.', 'info');
+      else if (!sent) showToast(teams === 1 ? 'No one in that team has alerts switched on, so nothing was sent. Try WhatsApp instead.' : 'No one in those teams has alerts switched on, so nothing was sent.', 'info');
+      else showToast(`Reminder sent to ${sent} phone${sent === 1 ? '' : 's'}${teams > 1 ? ` across ${teams} teams` : ''}.`, 'success');
+    } catch (e) {
+      showToast(`Could not send the reminder: ${e.message}`, 'error');
+    } finally {
+      setReminding(null);
+      refreshBetBoard(adminToken);
+    }
+  };
 
   // Close notification panel on outside click
   useEffect(() => {
@@ -2414,6 +2449,16 @@ export default function PuntingClub() {
                       <AdminCard title="Bets This Week" value={adminBets.length}   sub={`${adminBets.filter(b=>b.flagged).length} flagged · ${adminBets.filter(b=>b.status==='won'||b.overall_status==='won').length} won`} icon={<FileText className="w-7 h-7"/>}   color="text-green-700" />
                       <AdminCard title="Competitions"   value={adminComps.length}  sub={`${adminComps.filter(c=>c.status==='active').length} active · ${adminComps.filter(c=>c.status==='pending').length} pending`}       icon={<Trophy className="w-7 h-7"/>}     color="text-brand-700"/>
                     </div>
+
+                    <StillToBetCard
+                      board={betBoard}
+                      loading={betBoardState.loading}
+                      error={betBoardState.error}
+                      onRefresh={() => refreshBetBoard(adminToken)}
+                      canRemind={canAdmin('bets')}
+                      onRemind={sendBetReminders}
+                      reminding={reminding}
+                    />
 
                     {/* Pending notifications panel on dashboard */}
                     {adminNotifs.filter(n => !n.read).length > 0 && (

@@ -123,6 +123,8 @@ export const apiSaveBettingOrder  = (teamId, orderedUserIds) => call('data', { a
 export const apiSubmitBet      = (payload)              => call('data', { action: 'submit_bet', ...payload });
 export const apiGetTeamBets    = (teamId, weekNumber)   => call('data', { action: 'get_team_bets', teamId, weekNumber });
 export const apiGetAllBets     = (weekNumber, adminToken) => call('data', { action: 'get_all_bets', weekNumber, adminToken });
+export const apiGetBetBoard     = (adminToken) => call('data', { action: 'get_bet_board', adminToken });
+export const apiSendBetReminders = (teamId, adminToken) => call('data', { action: 'send_bet_reminders', teamId, adminToken });
 export const apiUpdateBetResult = (betId, status, adminToken) => call('data', { action: 'update_bet_result', betId, overallStatus: status, adminToken });
 export const apiUpdateBetLeg   = (legId, status, resultNote, adminToken) => call('data', { action: 'update_bet_leg', legId, status, resultNote, adminToken });
 export const apiRejectBet      = (betId, reason, adminToken) => call('data', { action: 'reject_bet', betId, reason, adminToken });
