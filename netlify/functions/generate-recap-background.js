@@ -12,6 +12,8 @@ const VERSION = 'v1-weekly-recap';
 // bet status / payout rules (void legs reduce the return, all-void refunds).
 const { weekAt, calcCurrentWeek } = require('../../src/lib/auTime.js');
 const { betStatus, betReturn } = require('../../src/lib/betMath.js');
+const { summarise, resultsAlert } = require('../../src/lib/resultsCard.js');
+const { notifyWeeklyResults } = require('./lib/push');
 
 const calcWeekFromTimestamp = (submittedAt, compStartDate) =>
   (submittedAt && compStartDate) ? weekAt(new Date(submittedAt).getTime(), compStartDate) : null;
@@ -94,11 +96,10 @@ exports.handler = async (event) => {
     console.error('[generate-recap] Missing Supabase env vars');
     return;
   }
+  // Without a Claude key there's no written match report, but the results
+  // alert still goes out.
   const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) {
-    console.error('[generate-recap] Missing ANTHROPIC_API_KEY');
-    return;
-  }
+  if (!apiKey) console.error('[generate-recap] Missing ANTHROPIC_API_KEY: skipping the match report, still sending the results alert');
 
   const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
 
@@ -225,16 +226,35 @@ exports.handler = async (event) => {
         await new Promise(r => setTimeout(r, 5000));
       }
 
-      let html;
-      try {
-        html = sanitizeRecapHTML(await generateRecapHTML(apiKey, comp, recapWeek, weekData, seasonStandings));
-      } catch (e) {
-        console.error(`[generate-recap] Claude error for ${comp.name}:`, e.message);
-        continue;
+      // The "results are in" alert goes once, on the scheduled run (not when an
+      // admin regenerates a report), whether or not the written report works.
+      const sendAlert = async () => {
+        if (manualCompId) return;
+        const summary = summarise(enrichedTeams.map(t => ({
+          name: t.teamName,
+          bets: t.bets.filter(b => b.overall_status !== 'rejected').map(b => ({
+            week: b.week_number,
+            returnCents: b.actual_return || 0,
+            won: b.overall_status === 'won',
+            settled: ['won', 'lost', 'void'].includes(b.overall_status),
+          })),
+        })), recapWeek);
+        const sent = await notifyWeeklyResults(supabase, comp.id, recapWeek, resultsAlert(summary));
+        console.log(`[generate-recap] ${comp.name} Week ${recapWeek}: results alert sent to ${sent} device(s)`);
+      };
+
+      let html = null;
+      if (apiKey) {
+        try {
+          html = sanitizeRecapHTML(await generateRecapHTML(apiKey, comp, recapWeek, weekData, seasonStandings));
+        } catch (e) {
+          console.error(`[generate-recap] Claude error for ${comp.name}:`, e.message);
+        }
       }
 
       if (!html) {
-        console.warn(`[generate-recap] Empty response for ${comp.name} Week ${recapWeek}`);
+        if (apiKey) console.warn(`[generate-recap] No report text for ${comp.name} Week ${recapWeek}`);
+        await sendAlert();
         continue;
       }
 
@@ -259,10 +279,12 @@ exports.handler = async (event) => {
 
       if (upsertErr) {
         console.error(`[generate-recap] DB upsert error for ${comp.name}:`, upsertErr.message);
+        await sendAlert();
         continue;
       }
 
       recapsGenerated++;
+      await sendAlert();
       console.log(`[generate-recap] ✓ ${comp.name} Week ${recapWeek} recap published — "${headline}"`);
 
       // Create admin notification

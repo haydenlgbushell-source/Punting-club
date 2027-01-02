@@ -159,6 +159,26 @@ async function notifyBetsWon(supabase, betIds, { log = console.log } = {}) {
   }
 }
 
+// The Wednesday results are in: one alert to everyone in the competition,
+// with the week's biggest win and the ladder top 3. `alert` is { title, body }
+// from resultsAlert() in src/lib/resultsCard.js.
+async function notifyWeeklyResults(supabase, competitionId, week, alert, { log = console.log } = {}) {
+  try {
+    if (!configured() || !competitionId || !alert) return 0;
+    const { data: compTeams } = await supabase.from('teams').select('id').eq('competition_id', competitionId);
+    const users = (await membersOf(supabase, (compTeams || []).map(t => t.id))).map(r => r.user_id);
+    return await sendToUsers(supabase, users, {
+      title: alert.title,
+      body: alert.body,
+      tag: `results-${competitionId}-${week}`,
+      url: '/?nav=weekly',
+    }, log);
+  } catch (e) {
+    log(`[push] notifyWeeklyResults failed: ${e.message}`);
+    return 0;
+  }
+}
+
 // Someone asked to join a team: tell the captain so they can approve it.
 async function notifyJoinRequest(supabase, teamId, requesterId, { log = console.log } = {}) {
   try {
@@ -201,4 +221,4 @@ async function notifyBetRejected(supabase, bet, { log = console.log } = {}) {
   }
 }
 
-module.exports = { configured, notifyBetPlaced, notifyBetsWon, notifyJoinRequest, notifyBetRejected, sendToUsers, membersOf };
+module.exports = { configured, notifyBetPlaced, notifyBetsWon, notifyJoinRequest, notifyBetRejected, notifyWeeklyResults, sendToUsers, membersOf };
