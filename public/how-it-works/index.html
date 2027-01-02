@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How Punt Club works</title>
+<meta name="claude:search" content="An interactive walkthrough of the Punt Club tipping app for a season: joining a team, the weekly betting loop, reminders, results, the ladder, season winners and a pub TV screen. Tap each step to see the real app screen on a phone, filter by player, captain, admin or pub, and page through the Apple Wallet bet card. A status board separates what is live from what is coming later.">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0b2419);--ink:light-dark(#102a1e,#eef5f0);--mute:light-dark(#4d6358,#a9c2b4);
+--line:light-dark(#dcede2,#1f4f38);--card:light-dark(#f0f7f2,#123424);
+--deep:#123424;--deep2:#0b2419;--gold:#eab308;--gold2:#fbbf24;--green:#2b6347}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Inter,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(38px,6vw,56px);font-weight:800}
+h2{font-size:clamp(30px,4.4vw,44px);font-weight:800}
+h3{font-size:24px;font-weight:700}
+p{margin:0 0 12px}
+a{color:inherit}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
+.scroll{overflow-x:auto}
+html{scroll-padding-top:72px;scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+
+/* status pills */
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;white-space:nowrap}
+.pill::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.live{background:#dcfce7;color:#166534}
+.wait{background:#fef3c7;color:#92400e}
+.idea{background:#e5e7eb;color:#374151}
+
+/* hero */
+header{background:var(--deep);color:#fff;padding:20px 0 0}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:10px;font:800 22px "Barlow Condensed",sans-serif;letter-spacing:.02em}
+.logo i{width:34px;height:34px;border-radius:9px;background:var(--gold);display:grid;place-items:center;color:var(--deep);font-style:normal;font-size:20px}
+nav.scroll{display:flex;gap:6px;padding:4px 0}
+nav a{flex:none;text-decoration:none;font-size:14px;font-weight:600;color:#fff;padding:8px 14px;border-radius:99px;border:1px solid #ffffff40}
+nav a:hover{background:#ffffff14;color:#fff}
+.intro{padding:34px 0 28px;display:grid;gap:18px;max-width:820px}
+.intro p{color:#cfe3d6;font-size:18px;max-width:68ch;margin:0}
+.intro b{color:#fff}
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;max-width:720px}
+.keys div{background:#ffffff10;border:1px solid #ffffff1f;border-radius:12px;padding:10px 14px}
+.keys strong{display:block;font:800 28px "Barlow Condensed",sans-serif;color:var(--gold2)}
+.keys span{font-size:13px;color:#cfe3d6}
+
+/* explorer */
+.explorer{background:var(--deep);color:#fff;padding:8px 0 48px}
+.roles{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px;align-items:center}
+.roles span{font-size:14px;color:#a9c2b4;margin-right:4px}
+.roles button{background:#ffffff12;border:1px solid #ffffff26;border-radius:99px;padding:10px 16px;min-height:44px;font-weight:600;font-size:15px}
+.roles button[aria-pressed=true]{background:var(--gold);color:var(--deep);border-color:var(--gold)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,420px);gap:36px;align-items:start}
+.phase{margin:0 0 18px}
+.phase h3{color:var(--gold2);font-size:20px;margin:0 0 8px}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.steps button{width:100%;text-align:left;display:grid;grid-template-columns:86px minmax(0,1fr) 28px;gap:10px;align-items:center;background:#ffffff12;border:1px solid #ffffff2e;border-radius:12px;padding:11px 12px;min-height:48px;transition:opacity .2s,background .2s,border-color .2s}
+.steps button::after{content:"›";width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#ffffff1f;color:#fff;font-size:22px;line-height:1}
+.steps button:hover{background:#ffffff1f;border-color:#ffffff55}
+.steps button[aria-current=true]{background:var(--gold);border-color:var(--gold);color:var(--deep)}
+.steps button[aria-current=true] .when{color:var(--deep)}
+.steps button[aria-current=true]::after{background:var(--deep);color:var(--gold2)}
+.tap{font-weight:700;font-size:14px;color:var(--gold2);margin-bottom:10px}
+#wallet .tap{color:var(--green)}
+.steps .when{font-size:13px;color:#a9c2b4;font-weight:600}
+.steps .t{font-weight:600}
+.steps li.dim button{opacity:.35}
+.viewer{position:sticky;top:16px;display:grid;gap:16px;justify-items:center}
+.phone{width:min(100%,300px);aspect-ratio:390/844;border-radius:42px;background:#000;padding:10px;box-shadow:0 30px 60px #0007,0 0 0 2px #2b6347}
+.scr{height:100%;overflow-y:auto;border-radius:32px;background:#fff;overscroll-behavior:contain}.scr img{width:100%;height:auto;display:block}
+.tv .scr{border-radius:6px;overflow:hidden;background:#000}
+.sq{width:min(100%,360px);aspect-ratio:1;background:#000;border-radius:16px;padding:8px;box-shadow:0 30px 60px #0007,0 0 0 2px #2b6347}.sq .scr{border-radius:10px}
+.tv{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px;padding:8px;box-shadow:0 30px 60px #0007,0 0 0 2px #2b6347}
+.cap{background:#ffffff0f;border:1px solid #ffffff22;border-radius:16px;padding:16px 18px;width:100%}
+.cap .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.cap .who{font-size:13px;color:#a9c2b4}
+.cap h3{margin-bottom:8px}
+.cap p{color:#dbeae1;margin:0}
+.cap ul{margin:10px 0 0;padding-left:18px;color:#dbeae1}
+.pn{display:flex;gap:10px;width:100%}
+.pn button{flex:1;min-height:44px;border-radius:12px;border:1px solid #ffffff33;background:transparent;font-weight:600}
+.pn button:last-child{background:var(--gold);color:var(--deep);border-color:var(--gold)}
+.note{font-size:13px;color:#a9c2b4;margin-top:14px}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}.viewer{position:static;order:-1}}
+
+/* sections */
+section{padding:56px 0}
+.lead{font-size:18px;color:var(--mute);max-width:68ch;margin-top:12px}
+.wallet{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:40px;align-items:start;margin-top:28px}
+.wtabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.wtabs button{border:2px solid var(--deep);background:var(--bg);color:var(--ink);border-radius:99px;padding:10px 14px;min-height:44px;font-weight:600;font-size:15px}
+.wtabs button[aria-pressed=true]{background:var(--deep);color:#fff;border-color:var(--deep)}
+.wtext{background:var(--card);border-radius:16px;padding:18px 20px;margin-bottom:22px}
+.wtext h3{margin-bottom:6px}
+.wtext p{margin:0;color:var(--mute)}
+.todo{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+.todo li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;align-items:start}
+.todo b{width:34px;height:34px;border-radius:50%;background:var(--gold);color:var(--deep);display:grid;place-items:center;font-family:"Barlow Condensed";font-size:20px}
+.todo span{padding-top:5px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:24px}
+.facts div{border-top:3px solid var(--gold);padding-top:10px}
+.facts strong{display:block;margin-bottom:4px}
+.facts p{color:var(--mute);font-size:15px;margin:0}
+@media(max-width:760px){.wallet{grid-template-columns:minmax(0,1fr)}.wallet .phone{margin:0 auto}}
+
+.board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:28px}
+.col{background:var(--card);border-radius:16px;padding:18px}
+.col h3{display:flex;align-items:center;gap:10px;margin-bottom:12px;font-size:22px}
+.col ul{margin:0;padding:0;list-style:none;display:grid;gap:10px}
+.col li{font-size:15px;border-bottom:1px solid var(--line);padding-bottom:10px}
+.col li:last-child{border:0;padding:0}
+.col li b{display:block}
+.col li span{color:var(--mute)}
+@media(max-width:900px){.board{grid-template-columns:minmax(0,1fr)}}
+
+.alt{background:var(--card)}
+.qs{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:24px}
+.qs div{background:var(--bg);border-radius:14px;padding:16px 18px;border:1px solid var(--line)}
+.qs strong{display:block;font:700 22px "Barlow Condensed",sans-serif;margin-bottom:4px}
+.qs p{color:var(--mute);margin:0;font-size:15px}
+footer{background:var(--deep2);color:#a9c2b4;font-size:14px;padding:26px 0}
+footer p{margin:0 0 6px}
+
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="top">
+      <a class="logo" href="/" style="text-decoration:none"><i>★</i>PUNT CLUB</a>
+      <nav class="scroll" aria-label="Sections">
+        <a href="#season">The season</a><a href="#wallet">Wallet card</a><a href="#status">What's coming</a>
+      </nav>
+    </div>
+    <div class="intro">
+      <h1>How Punt Club works from 2027</h1>
+      <p>Each team puts in one bet a week, the app reads the slip, checks the results itself and moves the ladder. Whoever has won the most by the last week takes the jackpot. <b>The gold and outlined buttons below are all tappable.</b></p>
+      <div class="keys">
+        <div><strong>28</strong><span>teams planned</span></div>
+        <div><strong>32</strong><span>weekly rounds</span></div>
+        <div><strong>Wed 12pm</strong><span>weekly cutoff, Sydney time</span></div>
+        <div><strong>$50</strong><span>default bet limit per team a week</span></div>
+      </div>
+      <a href="/" style="justify-self:start;background:var(--gold);color:var(--deep);font-weight:700;text-decoration:none;padding:12px 20px;border-radius:12px">Open Punt Club</a>
+    </div>
+  </div>
+</header>
+
+<div class="explorer" id="season">
+  <div class="wrap">
+    <div class="roles" role="group" aria-label="Show steps for">
+      <span>Tap to show what it's like for:</span>
+      <button data-role="all" aria-pressed="true">Everyone</button>
+      <button data-role="player" aria-pressed="false">Player</button>
+      <button data-role="captain" aria-pressed="false">Captain</button>
+      <button data-role="admin" aria-pressed="false">Organiser</button>
+      <button data-role="pub" aria-pressed="false">The pub</button>
+    </div>
+    <div class="grid">
+      <div><div class="tap">Tap a step to see its screen</div><div id="list"></div></div>
+      <div class="viewer" id="viewer">
+        <div class="phone" id="frame"><div class="scr" id="scr"><img id="shot" alt=""></div></div>
+        <div class="cap" aria-live="polite">
+          <div class="row"><span id="st" class="pill live">Live now</span><span class="who" id="who"></span></div>
+          <h3 id="ct"></h3>
+          <p id="cx"></p>
+          <ul id="cl"></ul>
+        </div>
+        <div class="pn"><button id="prev">Previous</button><button id="next">Next step</button></div>
+      </div>
+    </div>
+    <p class="note">Long screens scroll inside the phone. Screens are from the real app, filled with sample teams and numbers, so weeks and dollar amounts won't match the 2027 season.</p>
+  </div>
+</div>
+
+<section id="wallet">
+  <div class="wrap">
+    <span class="pill wait">Coming later</span>
+    <h2 style="margin-top:12px">The Apple Wallet bet card</h2>
+    <p class="lead">On its way for iPhone users. Each team's bet for the week sits in Apple Wallet like a boarding pass. It fills in when the bet goes on and updates by itself as each leg runs, so nobody has to open the app to see how it's going.</p>
+    <div class="wallet">
+      <div class="phone"><div class="scr"><img id="wshot" alt=""></div></div>
+      <div>
+        <div class="tap">Tap to flick through the card</div>
+        <div class="wtabs" id="wtabs" role="group" aria-label="Wallet card views"></div>
+        <div class="wtext" aria-live="polite"><h3 id="wt"></h3><p id="wx"></p></div>
+        
+        <div class="facts">
+          <div><strong>Only two alerts per bet</strong><p>One when the bet goes on, one when it's settled. No buzz for every leg.</p></div>
+          <div><strong>iPhone only</strong><p>The button only shows on iPhones. Everyone else keeps the app and its alerts.</p></div>
+          <div><strong>Nothing to install</strong><p>One tap adds it to Apple Wallet, and it keeps itself up to date.</p></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="status" class="alt">
+  <div class="wrap">
+    <h2>What's live and what's coming</h2>
+    <p class="lead">Everything in the walkthrough above works today, except where it's marked as coming later. As of January 2027.</p>
+    <div class="board" id="board" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr))"></div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p>Punt Club season overview, January 2027.</p>
+    <p>Gambling Help: 1800 858 858 (gamblinghelponline.org.au).</p>
+  </div>
+</footer>
+
+<script>
+{
+const R={player:'Player',captain:'Captain',admin:'Organiser',pub:'The pub'};
+const S={live:['live','Live now'],wait:['wait','Coming later'],idea:['idea','Idea only']};
+const steps=[
+ {ph:'Before the season',when:'Set-up',t:'The 2027 competition opens',img:'home',roles:['admin'],st:'live',
+  x:'The organiser sets up the competition once, with everything the app needs to run itself for the season.',
+  l:['Start date, number of weeks and the buy-in per team','A weekly bet limit per team, with an optional bigger limit for the final week','How the jackpot is split: winner takes all, top 2 or top 3']},
+ {ph:'Before the season',when:'Join',t:'Captains invite their mates',img:'join',roles:['captain','player'],st:'live',
+  x:'A captain starts a team and shares an invite link. Whoever opens it sees the team name, competition and buy-in before signing up.',
+  l:['Sign-up asks for name, mobile and email, plus an "I\'m 18 or over" tick','The captain gets an alert and approves each person under "Needs you"','People waiting for approval aren\'t counted as members']},
+ {ph:'Before the season',when:'Any time',t:'Forgot password? Reset by email',img:'forgot',roles:['player','captain'],st:'wait',
+  x:'Members type their mobile number and get an email link to choose a new password, instead of messaging the club on WhatsApp.',
+  l:['The link works once and runs out after an hour','Coming soon: until then, message the club on WhatsApp']},
+ {ph:'Before the season',when:'Buy-in',t:'The jackpot builds',img:'ladder',roles:['player','captain','admin'],st:'live',
+  x:'The buy-in is per team and members split it. The jackpot is the buy-in times every team entered, and the ladder shows what each paid place is worth.',
+  l:['Unpaid shares show on the Team screen so the captain can chase them','With 28 teams the jackpot is 28 times the buy-in']},
+ {ph:'Before the season',when:'Rules',t:'Captain picks how the team bets',img:'anyone',roles:['captain'],st:'live',
+  x:'Each captain chooses whether members take turns in a set order or anyone can put the bet on each week.',
+  l:['"Take turns" shows whose week it is and who\'s next','The captain can reorder the turns at any time']},
+ {ph:'Every week',when:'Wed 12pm',t:'New week opens: "Your turn to bet"',img:'turn',roles:['player'],st:'live',
+  x:'At midday Wednesday a new round starts. The person whose turn it is sees a big card on their Team screen with the money left and the time until cutoff.',
+  l:['Home shows the same reminder','The betting order shows who\'s up now and who\'s next']},
+ {ph:'Every week',when:'Any time',t:'Snap the slip',img:'sheet',roles:['player'],st:'live',
+  x:'They place the bet with their bookmaker as usual, then take a photo or pick screenshots of the slip. Claude reads every leg, the odds, stake and potential return.',
+  l:['The app checks the bet fits the money left this week','Bets where a leg has already started are flagged','The slip photo, bookmaker and bet reference are kept with the bet, so any dispute can be checked against the real slip']},
+ {ph:'Every week',when:'Straight after',t:'Bet is in',img:'betin',roles:['player','captain'],st:'live',
+  x:'The whole team sees the bet with each leg, and gets an alert that it\'s on.',
+  l:['Each leg shows whether it\'s waiting, won or lost','The ladder flips the team to "Bet in"','"See slip" shows the saved photo to the team and the organiser']},
+ {ph:'Every week',when:'Tue 7pm, Wed 9am',t:'Reminders for teams that haven\'t bet',img:'remind',roles:['captain','player'],st:'live',
+  x:'Teams with no bet yet get a phone alert on Tuesday evening and again on Wednesday morning. The Wednesday one goes to the captain too.',
+  l:['The captain can tap Remind, or bet instead','Alerts need the person to allow notifications in the app']},
+ {ph:'Every week',when:'Before cutoff',t:'The organiser sees who hasn\'t bet',img:'still',roles:['admin'],st:'live',
+  x:'The organiser\'s dashboard lists every team still to bet this week, with whose turn it is and who the captain is.',
+  l:['WhatsApp the captain in one tap, or send an app reminder','"Remind all" nudges every team still out']},
+ {ph:'Every week',when:'Every 3 hours',t:'Results check themselves',img:'results',roles:['admin','player'],st:'live',
+  x:'The app checks results every three hours and settles each leg as it finishes. A winning bet sends the team an alert.',
+  l:['The organiser can correct a leg or reject a bet, with a reason','Void legs lower the return, an all-void bet is refunded']},
+ {ph:'Every week',when:'Wed afternoon',t:'Match report and Results',img:'results',roles:['player','captain','admin'],st:'live',
+  x:'Just after the Wednesday cutoff Claude writes a short match report on the week, and Results shows how every team\'s bet went.',
+  l:['Pick any past week from the chips at the top']},
+ {ph:'Every week',when:'Wed afternoon',t:'Results alert and share picture',img:'share',sq:1,roles:['player','captain','admin'],st:'live',
+  x:'Once the week\'s results are in, members get a phone alert with how the round went. Results has a "Share week N results" button that makes this picture for the group chat.',
+  l:['Alerts only reach members who have turned them on in the app']},
+ {ph:'Every week',when:'Always',t:'The ladder moves',img:'ladder',roles:['player','captain','admin','pub'],st:'live',
+  x:'Teams are ranked by total won. Arrows show who climbed, dots show recent form, and a line marks who\'s in the money.',
+  l:['Ties share a place','Tap a team to see its bets']},
+ {ph:'End of season',when:'Final week',t:'Last round, bigger limit',img:'turn',roles:['player','captain'],st:'live',
+  x:'If the competition has a bigger final-week limit, teams get it for the last round only. Betting stops when the season\'s weeks run out.'},
+ {ph:'End of season',when:'All season',t:'Season awards',img:'awards',sq:1,roles:['player','captain','admin','pub'],st:'live',
+  x:'Under the ladder: biggest roughie, best multi, most consistent team and who\'s holding the wooden spoon. They update all season and go into the final match report.'},
+ {ph:'End of season',when:'Season over',t:'Winners card',img:'winners',roles:['player','captain','admin'],st:'live',
+  x:'Once the season ends, Home and the Ladder show the champions, the places paid and the prize for each.',
+  l:['The winners stay up on Home and the Ladder after the last week']},
+ {ph:'End of season',when:'At the pub',t:'TV screen: live ladder',img:'tv-live',tv:1,roles:['pub'],st:'live',
+  x:'A web page for the pub\'s TV shows the ladder, jackpot and this week\'s bets. No login, and it refreshes every minute.'},
+ {ph:'End of season',when:'At the pub',t:'TV screen: "Bet landed!"',img:'tv-landed',tv:1,roles:['pub'],st:'live',
+  x:'When a bet wins, the TV puts it up big for the room.'},
+ {ph:'End of season',when:'At the pub',t:'TV screen: champions',img:'tv-winners',tv:1,roles:['pub'],st:'live',
+  x:'At the end of the season the TV switches to the final podium.'},
+];
+let cur=0,role='all';
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const phases=[...new Set(steps.map(s=>s.ph))];
+$('list').innerHTML=phases.map(p=>`<div class="phase"><h3>${p}</h3><ol class="steps">${steps.map((s,i)=>s.ph!==p?'':`<li data-i="${i}"><button data-i="${i}"><span class="when">${esc(s.when)}</span><span class="t">${esc(s.t)}</span></button></li>`).join('')}</ol></div>`).join('');
+function show(i,scroll){
+  cur=i;const s=steps[i];
+  $('frame').className=s.tv?'tv':s.sq?'sq':'phone';
+  $('shot').src='img/'+s.img+'.webp';$('scr').scrollTop=0;$('shot').alt='Punt Club screen: '+s.t;
+  const [c,l]=S[s.st];$('st').className='pill '+c;$('st').textContent=l;
+  $('who').textContent=s.roles.map(r=>R[r]).join(' · ');
+  $('ct').textContent=s.t;$('cx').textContent=s.x;
+  $('cl').innerHTML=(s.l||[]).map(x=>`<li>${esc(x)}</li>`).join('');
+  document.querySelectorAll('.steps button').forEach(b=>b.setAttribute('aria-current',+b.dataset.i===i));
+  if(scroll&&innerWidth<=860)$('viewer').scrollIntoView({block:'start'});
+}
+const visible=()=>steps.map((s,i)=>i).filter(i=>role==='all'||steps[i].roles.includes(role));
+function move(d){const v=visible();let k=v.indexOf(cur);k=k<0?0:(k+d+v.length)%v.length;show(v[k])}
+$('list').addEventListener('click',e=>{const b=e.target.closest('button[data-i]');if(b)show(+b.dataset.i,true)});
+$('prev').addEventListener('click',()=>move(-1));$('next').addEventListener('click',()=>move(1));
+addEventListener('keydown',e=>{if(e.target.closest('input,textarea'))return;if(e.key==='ArrowRight')move(1);if(e.key==='ArrowLeft')move(-1)});
+document.querySelectorAll('.explorer .roles button').forEach(b=>b.addEventListener('click',()=>{
+  role=b.dataset.role;document.querySelectorAll('.explorer .roles button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  const v=visible();document.querySelectorAll('.steps li').forEach(li=>li.classList.toggle('dim',!v.includes(+li.dataset.i)));
+  if(!v.includes(cur))show(v[0]);
+}));
+show(0);
+steps.forEach(s=>{const im=new Image();im.src='img/'+s.img+'.webp'});
+
+const W=[
+ ['w1','Before the bet','Before the bet goes on, the card shows when it\'s due, whose turn it is, the money to spend, the pot, the team\'s ladder spot and the time left.'],
+ ['w2','Bet placed','The whole bet on the front: who placed it, the stake, what it pays, and each leg with its race, runner and odds.'],
+ ['w3','Result','Each leg fills in with Won or Lost as it runs, and the card shows the final collect.'],
+ ['w4','Back of the card','Tap ··· for every leg (bets with 4 or more legs show 2 on the front and the rest here), the competition, a link into Punt Club and the Gambling Help number.'],
+ ['w5','Lock screen','Just two alerts per bet: when it goes on, and when it\'s settled.'],
+];
+$('wtabs').innerHTML=W.map((w,i)=>`<button data-w="${i}" aria-pressed="false">${w[1]}</button>`).join('');
+function wshow(i){const w=W[i];$('wshot').src='img/'+w[0]+'.webp';$('wshot').alt='Apple Wallet card: '+w[1];$('wt').textContent=w[1];$('wx').textContent=w[2];
+  document.querySelectorAll('#wtabs button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.w===i))}
+$('wtabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)wshow(+b.dataset.w)});
+wshow(1);W.forEach(w=>{const im=new Image();im.src='img/'+w[0]+'.webp'});
+
+const B=[
+ ['live','Live now',[
+  ['Joining by invite link','Captain approves, "I\'m 18 or over" tick at sign-up'],
+  ['Take turns or anyone can bet','Captain\'s choice per team'],
+  ['Slip reading and weekly limit','Photo or screenshots, money left checked'],
+  ['Slip photos kept with each bet','Bookmaker and bet reference too, with "See slip"'],
+  ['Cutoff reminders','Tue 7pm and Wed 9am alerts'],
+  ['Automatic results and match report','Checked every 3 hours'],
+  ['Weekly results alert and share picture','Wednesday afternoon'],
+  ['Ladder, jackpot and prize split','Arrows, form, in-the-money line'],
+  ['Season awards','Roughie, best multi, most consistent, wooden spoon'],
+  ['Winners card and pub TV screen','Season end']]],
+ ['wait','Coming later',[
+  ['Password reset by email','A reset link by email instead of a WhatsApp message'],
+  ['Apple Wallet bet card','Your team\'s bet in Apple Wallet, updating as it runs'],
+  ['Face ID sign-in','Log in with Face ID or your fingerprint']]],
+];
+$('board').innerHTML=B.map(([c,h,items])=>`<div class="col"><h3><span class="pill ${c}">${h}</span></h3><ul>${items.map(([b,s])=>`<li><b>${esc(b)}</b><span>${esc(s)}</span></li>`).join('')}</ul></div>`).join('');
+
+}
+</script>
+</body>
+</html>
