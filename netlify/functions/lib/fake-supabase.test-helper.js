@@ -93,6 +93,13 @@ function createClient() {
     async refreshSession({ refresh_token }) { const id = String(refresh_token).replace(/^ref_/, ''); return { data: { session: { access_token: `tok_${id}`, refresh_token: `ref_${id}` } }, error: null }; },
     admin: { async updateUserById(id, v) { Object.assign(DB.authUsers[id] || {}, v); return { data: {}, error: null }; }, async deleteUser(id) { delete DB.authUsers[id]; return { error: null }; } },
   };
-  return { from: (t) => new Q(t), rpc: async () => ({ data: null, error: { message: 'function does not exist' } }), auth: authApi };
+  // Storage: DB.storage[bucket][path] = Buffer. Signed URLs are fake links.
+  const store = (b) => ((DB.storage = DB.storage || {})[b] = DB.storage[b] || {});
+  const storage = { from: (b) => ({
+    async upload(path, bytes, o = {}) { if (store(b)[path] && !o.upsert) return { data: null, error: { message: 'exists' } }; store(b)[path] = bytes; return { data: { path }, error: null }; },
+    async remove(paths) { for (const p of paths) delete store(b)[p]; return { data: paths, error: null }; },
+    async createSignedUrls(paths, secs) { return { data: paths.filter(p => store(b)[p]).map(p => ({ path: p, signedUrl: `https://signed.test/${b}/${p}?exp=${secs}` })), error: null }; },
+  }) };
+  return { from: (t) => new Q(t), rpc: async () => ({ data: null, error: { message: 'function does not exist' } }), auth: authApi, storage };
 }
 module.exports = { createClient, DB };

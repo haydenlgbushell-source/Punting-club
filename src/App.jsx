@@ -6,6 +6,7 @@ import Badge from './components/Badge.jsx';
 import LegDot from './components/LegDot.jsx';
 import PermissionBadge from './components/PermissionBadge.jsx';
 import BetSlipCard from './components/BetSlipCard.jsx';
+import SlipPhotos from './components/SlipPhotos.jsx';
 import PasswordInput, { PasswordStrength } from './components/PasswordInput.jsx';
 import SupportChat from './components/SupportChat.jsx';
 import { mapLeaderboardRows } from './lib/leaderboardRows.js';
@@ -23,7 +24,7 @@ import {
   apiGetActiveCompetitions, apiCreateCompetition, apiUpdateCompStatus, apiDeleteCompetition, apiAdvanceWeek,
   apiGetAllTeams, apiUpdateTeam, apiDeleteTeam, apiFinaliseTeam,
   apiGetTeamMembers, apiApproveMember, apiRejectMember, apiUpdateMember, apiTransferCaptain, apiLeaveTeam, apiSaveBettingOrder, apiReopenTeam,
-  apiSubmitBet, apiGetAllBets, apiUpdateBetResult, apiUpdateBetLeg, apiRejectBet, apiCorrectBet, apiJoinExistingTeam, apiGetTeamPreview,
+  apiSubmitBet, apiSaveBetSlip, apiGetAllBets, apiUpdateBetResult, apiUpdateBetLeg, apiRejectBet, apiCorrectBet, apiJoinExistingTeam, apiGetTeamPreview,
   apiGetLeaderboard, apiGetAllUsers, apiUpdateKyc, apiDeleteUser, apiSetUserActive, apiGetAuditLog, apiUpdateCompetition,
   apiCreateAdditionalTeam, apiGetAllCompetitions, apiGetTeam,
   apiSetAnyoneCanBet,
@@ -1043,6 +1044,7 @@ export default function PuntingClub() {
           stake: `$${((b.stake || 0) / 100).toFixed(2)}`, odds: b.combined_odds, aiConfidence: b.ai_confidence,
           valid: b.submission_valid !== false,
           flagged: b.flagged, submittedAt: new Date(b.submitted_at).toLocaleDateString('en-AU'),
+          bookmaker: b.bookmaker || null, betReference: b.bet_reference || null, slipCount: (b.slip_paths || []).length,
           legs: (b.bet_legs || []).map(l => ({ ...l, legNumber: l.leg_number, resultNote: l.result_note, eventDate: l.event_date, startTime: l.start_time, resultSourceUrl: l.result_source_url || null, needsReview: !!l.needs_review })),
         })));
       }
@@ -1620,7 +1622,7 @@ export default function PuntingClub() {
 
     setSubmittingBet(true);
     try {
-      await apiSubmitBet({
+      const saved = await apiSubmitBet({
         teamId:          team.id,
         weekNumber:      currentWeekNum + 1,
         // Backend enum is lowercase multi|single; the AI returns "Multi"/"Single"
@@ -1631,13 +1633,27 @@ export default function PuntingClub() {
         estimatedReturn: Math.round(parseFloat((analyzedBet.estimatedReturn || '0').replace(/[^0-9.]/g,'')) * 100),
         submissionValid: analyzedBet.submissionValid !== false,
         legs:            analyzedBet.legs || [],
+        bookmaker:       analyzedBet.bookmaker || null,
+        betReference:    analyzedBet.betReference || null,
         allowDuplicate,
       });
+      // Keep the slip photo(s) with the bet, so a disputed result can be checked.
+      // One photo per request keeps each well under the upload size limit. The
+      // bet is already saved, so a photo that fails only gets a warning.
+      let photosKept = 0;
+      if (saved?.id) {
+        for (const [i, img] of uploadedImages.slice(0, MAX_IMAGES).entries()) {
+          try {
+            const r = await apiSaveBetSlip(saved.id, i, img.src.split(',')[1]);
+            if (r?.saved) photosKept++;
+          } catch (e) { console.warn('Slip photo not kept:', e.message); }
+        }
+      }
       // Only close and clear the slip once it's actually saved.
       setShowBetAnalyzer(false);
       resetBetAnalyzer();
       setActiveNav('team');
-      showToast('Bet submitted!', 'success');
+      showToast(uploadedImages.length && !photosKept ? 'Bet submitted! The slip photo couldn’t be kept, so hang on to your screenshot.' : 'Bet submitted!', uploadedImages.length && !photosKept ? 'warning' : 'success');
       await refreshLeaderboard(viewedCompetitionCode || undefined, undefined, { force: true });
     } catch (err) {
       if (/^Duplicate bet/i.test(err.message) && !allowDuplicate) {
@@ -2889,7 +2905,10 @@ export default function PuntingClub() {
                                 <span>Week: <span className="text-slate-700">{b.week}</span></span>
                                 <span>Submitted: <span className="text-slate-700">{b.submittedAt}</span></span>
                                 <span>AI Confidence: <span className={b.aiConfidence >= 90 ? 'text-green-700' : b.aiConfidence >= 70 ? 'text-brand-700' : 'text-red-700'}>{b.aiConfidence}%</span></span>
+                                {b.bookmaker && <span>Bookmaker: <span className="text-slate-700">{b.bookmaker}</span></span>}
+                                {b.betReference && <span>Ref: <span className="text-slate-700 font-mono">{b.betReference}</span></span>}
                               </div>
+                              {b.slipCount > 0 && <SlipPhotos betId={b.id} adminToken={adminToken} />}
                             </div>
                           </div>
                           {/* Actions */}
@@ -4145,6 +4164,22 @@ export default function PuntingClub() {
                   </div>
                 </div>
                 <BetSlipCard bet={{ ...analyzedBet, type: analyzedBet.betType, overallStatus: 'pending' }} />
+                {/* Bookmaker and their bet reference, read from the slip. Kept with the slip photo for disputes. */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="slip-bookmaker" className="block text-xs font-semibold text-brand-700 mb-1.5">Bookmaker</label>
+                    <input id="slip-bookmaker" value={analyzedBet.bookmaker || ''} maxLength={40} placeholder="e.g. TAB"
+                      onChange={e => setAnalyzedBet(b => ({ ...b, bookmaker: e.target.value }))}
+                      className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-brand-500/50" />
+                  </div>
+                  <div>
+                    <label htmlFor="slip-ref" className="block text-xs font-semibold text-brand-700 mb-1.5">Bet reference</label>
+                    <input id="slip-ref" value={analyzedBet.betReference || ''} maxLength={60} placeholder="From the slip"
+                      onChange={e => setAnalyzedBet(b => ({ ...b, betReference: e.target.value }))}
+                      className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2.5 text-sm text-slate-900 font-mono focus:outline-none focus:border-brand-500/50" />
+                  </div>
+                  <p className="col-span-2 text-[11px] text-slate-500 -mt-1">We keep your slip photo with the bet so a disputed result can be checked. Only your team and the club can see it.</p>
+                </div>
                 {(() => {
                   const myTeams = leaderboardTeams.filter(t => currentUser?.allTeamIds?.includes(t.id) || t.team === myTeamName);
                   const selectedTeam = myTeams.find(t => t.team === selectedTeamForBet);

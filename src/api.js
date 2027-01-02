@@ -121,6 +121,8 @@ export const apiSaveBettingOrder  = (teamId, orderedUserIds) => call('data', { a
 
 // ── BETS ─────────────────────────────────────────────────────
 export const apiSubmitBet      = (payload)              => call('data', { action: 'submit_bet', ...payload });
+export const apiSaveBetSlip    = (betId, index, data)   => call('data', { action: 'save_bet_slip', betId, index, data });
+export const apiGetBetSlip     = (betId, adminToken)    => call('data', { action: 'get_bet_slip', betId, adminToken });
 export const apiGetTeamBets    = (teamId, weekNumber)   => call('data', { action: 'get_team_bets', teamId, weekNumber });
 export const apiGetAllBets     = (weekNumber, adminToken) => call('data', { action: 'get_all_bets', weekNumber, adminToken });
 export const apiGetBetBoard     = (adminToken) => call('data', { action: 'get_bet_board', adminToken });
